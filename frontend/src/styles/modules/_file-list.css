@@ -1,0 +1,608 @@
+/* ============================================================
+ * 文件列表 — 详细信息视图 + 网格视图 + 详情面板
+ *
+ * 响应式策略：容器查询（container queries）而非媒体查询，
+ * 窗口内嵌套、桌面窗口模式、浏览器窗口缩放都能正确响应。
+ * 断点基于 .explorer-file-list 自身宽度（container-name: filelist）。
+ * ============================================================ */
+.explorer-file-list {
+  flex: 1;
+  overflow-y: auto;
+  position: relative;
+  container-type: inline-size;
+  container-name: filelist;
+  overscroll-behavior: contain;
+}
+
+/* ---- 文件类别配色：固定彩色，不随明暗主题变化（便于区分文件类型） ----
+ * 色值同时以 CSS 变量暴露，供窗口标题栏图标等按类别着色（见 editor.ts） */
+:root {
+  --scloud-file-color-folder:  #f0a94b;
+  --scloud-file-color-image:   #4caf7d;
+  --scloud-file-color-video:   #9c6ade;
+  --scloud-file-color-audio:   #ef6c6c;
+  --scloud-file-color-pdf:     #e5544b;
+  --scloud-file-color-archive: #e0993f;
+  --scloud-file-color-code:    #4b9bf0;
+  --scloud-file-color-text:    #22b8cf;
+  /* 办公文档（自研 swd/sxl/spt 与 MS docx/xlsx/pptx 统一配色） */
+  --scloud-file-color-doc:     #4d8ff2;
+  --scloud-file-color-sheet:   #2fbd79;
+  --scloud-file-color-slide:   #e8590c;
+  --scloud-file-color-generic: #8fa6c0;
+}
+
+.file-icon--folder   { color: var(--scloud-file-color-folder); }
+.file-icon--image    { color: var(--scloud-file-color-image); }
+.file-icon--video    { color: var(--scloud-file-color-video); }
+.file-icon--audio    { color: var(--scloud-file-color-audio); }
+.file-icon--pdf      { color: var(--scloud-file-color-pdf); }
+.file-icon--archive  { color: var(--scloud-file-color-archive); }
+.file-icon--code     { color: var(--scloud-file-color-code); }
+.file-icon--text     { color: var(--scloud-file-color-text); }
+.file-icon--doc      { color: var(--scloud-file-color-doc); }
+.file-icon--sheet    { color: var(--scloud-file-color-sheet); }
+.file-icon--slide    { color: var(--scloud-file-color-slide); }
+.file-icon--generic  { color: var(--scloud-file-color-generic); }
+
+/* ---- 缩略图 ---- */
+.file-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-highest) 60%, transparent);
+}
+
+.file-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 缩略图加载失败的回退态：保留居中容器，避免行内基线导致类别图标偏上 */
+.file-thumb-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ============================================================
+ * 详细信息视图
+ * ============================================================ */
+
+/* ---- 表头 ---- */
+.explorer-list-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 20px 0 16px;
+  height: 38px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  background: var(--md-sys-color-surface);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  font-size: var(--scloud-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--md-sys-color-on-surface-variant);
+  user-select: none;
+}
+
+.list-col-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  height: 100%;
+  border-radius: var(--scloud-radius-sm) var(--scloud-radius-sm) 0 0;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.list-col-header.sortable {
+  cursor: pointer;
+}
+
+.list-col-header.sortable:hover {
+  color: var(--md-sys-color-on-surface);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+}
+
+.list-col-header.sorted {
+  color: var(--md-sys-color-primary);
+}
+
+.list-col-sort-icon {
+  font-size: 14px;
+}
+
+/* ---- 列宽（响应式由下方容器查询控制） ---- */
+.list-col-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-col-date {
+  width: 140px;
+  flex-shrink: 0;
+}
+
+.list-col-type {
+  width: 92px;
+  flex-shrink: 0;
+}
+
+.list-col-size {
+  width: 84px;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+/* ---- 列表主体 ---- */
+.explorer-list-body {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px 12px;
+}
+
+/* ---- 数据行 ---- */
+.explorer-list-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 0 8px;
+  height: 42px;
+  cursor: pointer;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--scloud-radius-md);
+  transition: background-color 0.1s ease;
+  user-select: none;
+  position: relative;
+}
+
+.explorer-list-row:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+}
+
+.explorer-list-row.active {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+}
+
+.explorer-list-row.active:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+}
+
+/* ---- 名称列 ---- */
+.list-col-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding-right: 8px;
+}
+
+.list-col-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+}
+
+.list-col-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+/* ---- 就地重命名（新建默认名后 / F2 / 右键重命名）：输入框落在文件名位置 ---- */
+.file-inline-rename {
+  --md-outlined-text-field-container-height: 26px;
+  --md-outlined-text-field-container-shape: var(--scloud-radius-sm);
+  --md-outlined-text-field-input-text-size: var(--scloud-text-base);
+  --md-outlined-text-field-top-space: 2px;
+  --md-outlined-text-field-bottom-space: 2px;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+/* display 类规则会覆盖 [hidden] 的 UA 隐藏：显式声明保证隐藏生效 */
+.list-col-label[hidden],
+.grid-name-text[hidden] {
+  display: none;
+}
+
+.explorer-list-row.active .list-col-label {
+  color: var(--md-sys-color-primary);
+}
+
+/* ---- 日期/类型/大小列 ---- */
+.list-col-date,
+.list-col-type {
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-col-size {
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 容器响应式：窄容器逐级收起次要列 ---- */
+@container filelist (max-width: 680px) {
+  .list-col-type { display: none; }
+}
+
+@container filelist (max-width: 520px) {
+  .list-col-date { display: none; }
+  .explorer-list-header { padding: 0 16px; }
+  .list-col-size { width: 72px; }
+}
+
+@container filelist (max-width: 380px) {
+  .explorer-list-row { height: 48px; }
+  .list-col-icon { width: 28px; height: 28px; }
+  .list-col-icon .file-icon { font-size: 24px; }
+  .list-col-icon .file-thumb { border-radius: 7px; }
+  .list-col-name { gap: 12px; }
+}
+
+/* ============================================================
+ * 网格视图
+ * ============================================================ */
+.explorer-grid-view {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+  padding: 12px 14px 18px;
+}
+
+.explorer-grid-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px 8px;
+  border-radius: var(--scloud-radius-lg);
+  cursor: pointer;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+  user-select: none;
+  border: 1px solid transparent;
+}
+
+.explorer-grid-item:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+  border-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 30%, transparent);
+}
+
+.explorer-grid-item.active {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 13%, transparent);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 35%, transparent);
+}
+
+.grid-icon-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+}
+
+/* 网格里非缩略图的图标放大一档 */
+.grid-icon-area .file-icon {
+  font-size: 40px !important;
+}
+
+.grid-icon-area .file-thumb {
+  border-radius: 10px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.grid-name-area {
+  text-align: center;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.grid-name-text {
+  font-size: var(--scloud-text-sm);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+  line-height: 1.35;
+}
+
+.grid-name-sub {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer-grid-item.active .grid-name-text {
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+/* ---- 容器响应式：窄容器收紧网格 ---- */
+@container filelist (max-width: 480px) {
+  .explorer-grid-view {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 6px;
+    padding: 8px 10px 14px;
+  }
+
+  .grid-icon-area { width: 44px; height: 44px; }
+  .grid-icon-area .file-icon { font-size: 34px !important; }
+  .grid-icon-area .file-thumb { border-radius: 8px; }
+}
+
+/* ============================================================
+ * 详情面板
+ * ============================================================ */
+.explorer-details-panel {
+  width: 264px;
+  flex-shrink: 0;
+  border-left: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--md-sys-color-surface-container-low);
+  padding: 0;
+}
+
+.details-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 10px;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.45;
+  padding: 24px;
+}
+
+.details-empty p {
+  font-size: var(--scloud-text-sm);
+  margin: 0;
+  text-align: center;
+}
+
+/* 头部 — 图标 + 名称 + 类型 */
+.details-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 16px 12px;
+}
+
+.details-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface);
+  box-shadow: var(--scloud-shadow-sm);
+}
+
+.details-header-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.details-header-name {
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.details-header-type {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  margin-top: 3px;
+}
+
+/* 属性表 */
+.details-table {
+  padding: 6px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.details-prop-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 7px 0;
+  font-size: var(--scloud-text-sm);
+  gap: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 20%, transparent);
+}
+
+.details-prop-row:last-child {
+  border-bottom: none;
+}
+
+.details-prop-key {
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.details-prop-value {
+  color: var(--md-sys-color-on-surface);
+  text-align: right;
+  word-break: break-all;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+  font-weight: 500;
+}
+
+.details-prop-value.mono {
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: var(--scloud-text-xs);
+  font-weight: 400;
+}
+
+/* ============================================================
+ * 通用文件行 — 回收站 / 收藏 / 最近 / 搜索 / 共享页面
+ * ============================================================ */
+.file-row-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0;
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.file-row.static {
+  cursor: default;
+}
+
+.file-row:not(.static):hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+}
+
+.file-row-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+}
+
+.file-row-icon .scloud-icon {
+  font-size: 20px;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.file-row-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.file-row-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.file-row-title {
+  font-size: var(--scloud-text-sm);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-row-title-line .scloud-icon {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.file-row-sub {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* ============================================================
+ * 多选拖拽移动 — 预览浮层 & drop 目标高亮
+ * ============================================================ */
+
+/* 拖拽预览浮层 */
+.explorer-drag-ghost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--md-sys-color-surface-container-highest);
+  border-radius: var(--scloud-radius-md);
+  box-shadow: var(--scloud-shadow-lg);
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 100000;
+}
+
+.explorer-drag-ghost .scloud-icon {
+  font-size: 16px;
+  color: var(--md-sys-color-primary);
+}
+
+/* drop 目标高亮 — 文件行 & 侧栏树行 */
+.explorer-list-row.explorer-drop-target,
+.explorer-grid-item.explorer-drop-target,
+.sidebar-tree-row.explorer-drop-target {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent) !important;
+  outline: 2px dashed var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+/* drop 区域高亮 — 文件列表空白 */
+.explorer-file-list.explorer-drop-target-area {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 4%, transparent);
+  outline: 2px dashed var(--md-sys-color-primary);
+  outline-offset: -2px;
+}

@@ -1,0 +1,10 @@
+allowBuilds:
+  leveldown: set this to true or false
+  protobufjs: set this to true or false
+# pnpm v10+ 的设置迁到这里（package.json 的 "pnpm" 字段已不再读取）。
+# 允许运行构建脚本的依赖：esbuild（下载平台二进制校验）、
+# leveldown（原生模块编译，传递依赖引入）。
+onlyBuiltDependencies:
+  - esbuild
+  - leveldown
+  - protobufjs

@@ -1,0 +1,5117 @@
+openapi: 3.0.3
+info:
+  title: SCloud API
+  version: 1.0.0
+  description: |
+    SCloud REST API 完整定义,作为前后端接口契约的唯一来源。
+    所有接口前缀 `/api/v1`,统一响应体 `{ code, message, data }`。
+    - `code === 0` 成功,`code !== 0` 失败(错误码见 docs/api/README.md)。
+    - 文件下载/上传为二进制流,不走 JSON 包装。
+    - 全局限流(每 IP / 每用户令牌桶)超限时返回 HTTP 429 与业务码 4290
+      (`ErrCodeRateLimited`),响应走统一信封 `{ code, message }`,无 data 字段;
+      业务码 4005 表示登录/分享密码的失败锁定,由 service 判定。
+    - daemon 代理入口(`/admin/daemon/*`、`/admin/indexer/search`)未配置时返回
+      503/5030,不可达或上游非 2xx 返回 502/5031;在线状态探测类响应仍是
+      200/502 + `code=0` 的降级体(`online=false`),属端点例外,不走错误信封。
+    - 鉴权:`Authorization: Bearer <access>` 或 httpOnly cookie(经 BFF 代理)。
+    - 鉴权分层:公开端点标注 `security: []`;`/api/v1/**` 其余端点需登录;
+      **`/admin/**` 另需 `role=admin` 且必须是"真实用户会话"——应用密码会话一律 403**,
+      该约束在规范里用 `x-required-role: admin` 表达。
+    - 全局 `servers` 为根路径,各 `path` 自带 `/api/v1` 前缀;`GET /health` 是例外(根级),
+      且**关键 daemon 已启用却离线时返回 503**。
+servers:
+  - url: /
+    description: 站点根 —— 各 path 已含 `/api/v1` 前缀，`/health` 为根级端点(不用 path 级 servers 覆盖，兼容性更好)
+tags:
+  - name: Auth
+    description: 认证 / 注册 / 刷新 / 登出 / 当前用户
+  - name: AppPassword
+    description: WebDAV 应用密码管理
+  - name: OAuth
+    description: OAuth / OIDC 登录与账号绑定
+  - name: OrgSync
+    description: 组织架构同步(需 admin)
+  - name: Files
+    description: 文件浏览 / 操作 / 下载 / 文本内容
+  - name: ACL
+    description: 访问控制列表(目录 owner 管理自己的节点,admin 可管理全部)
+  - name: Upload
+    description: 分片上传 / 秒传 / 续传
+  - name: Share
+    description: 分享管理与公开访问
+  - name: Favorites
+    description: 收藏管理
+  - name: Trash
+    description: 回收站
+  - name: Search
+    description: 全文检索
+  - name: Preview
+    description: 预览与缩略图
+  - name: WebDAV
+    description: WebDAV 信息
+  - name: Admin
+    description: 管理后台(需 admin)
+  - name: System
+    description: 健康检查 / 公开设置 / 公开壁纸
+  - name: UserApp
+    description: 用户自添加应用(工作台图标)
+
+# ============================================================================
+# Security Schemes
+# ============================================================================
+security:
+  - BearerAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Authorization: Bearer <access_token>'
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: httpOnly refresh token cookie
+    OfficeSecret:
+      type: apiKey
+      in: header
+      name: X-Office-Secret
+      description: |
+        office 协作服务内部端点鉴权(常量时间比较)。这些端点**不挂用户认证**,
+        只允许回环/私网来源,密钥与 office 进程共享 `SCLOUD_OFFICE_SECRET`。
+    DaemonToken:
+      type: apiKey
+      in: header
+      name: X-Daemon-Token
+      description: 独立进程(scanner/stats/indexer)内部 API 的共享 token(主进程代理时自动转发)
+
+  # ============================================================================
+  # Reusable Parameters
+  # ============================================================================
+  parameters:
+    PathParam:
+      name: path
+      in: query
+      required: true
+      schema:
+        type: string
+      description: 文件/目录全路径
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      description: 页码
+    PageSizeParam:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 50
+      description: 每页条数
+    SortParam:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [name, size, time, updated_at, size_bytes]
+        default: name
+      description: 排序字段(服务端白名单:name/size/time/updated_at/size_bytes,updated_at 为 time 的别名)
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: 资源 ID
+
+  # ============================================================================
+  # Reusable Responses — 统一 ApiResult 信封(JSON)
+  # ============================================================================
+  responses:
+    OK:
+      description: 成功
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResult'
+    BadRequest:
+      description: 参数错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResult'
+    Unauthorized:
+      description: 未登录或 token 失效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResult'
+    Forbidden:
+      description: 无权限
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResult'
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResult'
+
+  # ============================================================================
+  # Schemas
+  # ============================================================================
+  schemas:
+
+    # ---- 统一响应体 ----
+    ApiResult:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: integer
+          description: '0=成功, 非0=错误码'
+        message:
+          type: string
+          description: 提示信息
+        data:
+          description: 响应数据(成功时)
+
+    # ---- 访问控制列表 ----
+    NodeACLSubject:
+      type: object
+      description: 可授权主体的最小标识(用户或组)
+      properties:
+        id:
+          type: string
+          description: 用户 ID 或组 ID(十进制字符串)
+        name:
+          type: string
+          description: 用户名 / 组名
+        nickname:
+          type: string
+          description: 昵称(仅用户级,可缺省)
+    NodeACLEntry:
+      type: object
+      description: 单个 ACL 条目
+      properties:
+        id:
+          type: string
+          description: 主体 ID(用户 ID 或组 ID,十进制字符串)
+        name:
+          type: string
+        isGroup:
+          type: boolean
+          description: 'true = 组级 ACL, false = 用户级'
+        perm:
+          type: integer
+          description: '权限位掩码: 1读 2写 4删 8分享 16上传 32下载,按位或组合'
+        exists:
+          type: boolean
+          description: 主体是否仍存在(主体被删除时为 false)
+    NodeACLResult:
+      type: object
+      description: 节点 ACL 列表
+      properties:
+        path:
+          type: string
+        nodeId:
+          type: string
+          description: 节点 ID(十进制字符串)
+        ownerId:
+          type: string
+          description: 节点属主 ID(十进制字符串)
+        effective:
+          type: integer
+          description: 请求者对该节点的有效权限位
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/NodeACLEntry'
+
+    # ---- 认证 ----
+    LoginReq:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          minLength: 6
+          maxLength: 128
+
+    RegisterReq:
+      type: object
+      required: [username, password, email]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        email:
+          type: string
+          format: email
+          maxLength: 128
+
+    OAuthBindReq:
+      type: object
+      required: [provider, code]
+      properties:
+        provider:
+          type: string
+          description: 'github/google/oidc 等 OAuth 提供商 ID'
+        code:
+          type: string
+          description: IdP 授权码
+
+    RefreshReq:
+      type: object
+      description: >-
+        原生客户端的 refresh token 兜底通道;Web 端请求体为空(走 cookie),
+        字段缺省时依次回退 X-Refresh-Token 头与 httpOnly cookie。
+      properties:
+        refreshToken:
+          type: string
+          description: refresh token(提取顺序:cookie → X-Refresh-Token 头 → 本字段)
+
+    UserDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, user]
+        status:
+          type: integer
+          description: '1=正常 0=禁用'
+        usedBytes:
+          type: integer
+          format: int64
+        quotaBytes:
+          type: integer
+          format: int64
+          description: '0=不限'
+
+    AdminUserDTO:
+      description: |
+        管理端用户列表项 = UserDTO + 管理所需的时间字段。
+        独立定义而非扩展 UserDTO:后者同时被登录/注册等接口引用,
+        管理端专属字段混进去会让那些接口的契约变得不准。
+      allOf:
+        - $ref: '#/components/schemas/UserDTO'
+        - type: object
+          properties:
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+            lastLoginAt:
+              type: string
+              format: date-time
+              description: |
+                最近登录时间。字段**缺失**表示从未登录(后端 omitempty,
+                不会下发 null),前端不要按 null 判断。
+                (该字段曾名为 lastLogin,与前端类型声明不一致。)
+
+    TeamSpaceMemberDTO:
+      description: |
+        空间成员 = 管理端用户条目 + 该成员在空间根目录上的权限位掩码。
+        内嵌 AdminUserDTO 而非另起一套字段:用户字段的口径(时间格式 / omitempty)只维护一处。
+      allOf:
+        - $ref: '#/components/schemas/AdminUserDTO'
+        - type: object
+          properties:
+            perm:
+              type: integer
+              description: >-
+                权限位掩码(读1/写2/删4/分享8/上传16/下载32 的按位或),与 sc_acl_users.perm 同口径。
+                成员至少保留一项(0 会被拒绝)。
+
+    LoginData:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/UserDTO'
+        accessToken:
+          type: string
+          description: JWT access token(Bearer)
+        refreshToken:
+          type: string
+          description: >-
+            仅原生客户端(请求无 Origin 头)返回;浏览器不返回,
+            refresh token 经 httpOnly cookie 下发。
+
+    # ---- 应用密码 ----
+    AppPasswordDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        lastUsed:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    AppPasswordCreatedDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        password:
+          type: string
+          description: 明文密码(仅创建时返回一次)
+        createdAt:
+          type: string
+          format: date-time
+
+    # ---- OAuth ----
+    OAuthProviderDTO:
+      type: object
+      properties:
+        provider:
+          type: string
+        name:
+          type: string
+        icon:
+          type: string
+
+    ExternalIdentityDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+        externalId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    # ---- 组织同步 ----
+    OrgSyncStatusDTO:
+      type: object
+      properties:
+        lastSyncAt:
+          type: string
+          format: date-time
+        changes:
+          type: integer
+        errors:
+          type: integer
+        running:
+          type: boolean
+        message:
+          type: string
+
+    # ---- 文件 ----
+    FileNodeDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+        type:
+          type: string
+          enum: [file, dir]
+        size:
+          type: integer
+          format: int64
+        mime:
+          type: string
+        ext:
+          type: string
+        perms:
+          type: integer
+          description: 当前用户权限掩码(位运算)
+        ownerId:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        hasChildren:
+          type: boolean
+          description: 目录树场景,该目录是否含有子目录(控制展开箭头显示)
+
+    FileListResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileNodeDTO'
+        total:
+          type: integer
+          format: int64
+
+    FileMetaDTO:
+      allOf:
+        - $ref: '#/components/schemas/FileNodeDTO'
+        - type: object
+          properties:
+            sha256:
+              type: string
+            storageId:
+              type: string
+
+    FilePropertiesDTO:
+      allOf:
+        - $ref: '#/components/schemas/FileNodeDTO'
+        - type: object
+          properties:
+            childCount:
+              type: integer
+              format: int64
+            totalSize:
+              type: integer
+              format: int64
+            sha256:
+              type: string
+            storageId:
+              type: string
+
+    MkdirReq:
+      type: object
+      required: [path, name]
+      properties:
+        path:
+          type: string
+          description: 父目录路径
+        name:
+          type: string
+          maxLength: 255
+
+    RenameReq:
+      type: object
+      required: [path, name]
+      properties:
+        path:
+          type: string
+          description: 原路径
+        name:
+          type: string
+          maxLength: 255
+
+    CopyReq:
+      type: object
+      required: [srcPaths, dstPath]
+      properties:
+        srcPaths:
+          type: array
+          items:
+            type: string
+          minItems: 1
+        dstPath:
+          type: string
+
+    MoveReq:
+      type: object
+      required: [srcPaths, dstPath]
+      properties:
+        srcPaths:
+          type: array
+          items:
+            type: string
+          minItems: 1
+        dstPath:
+          type: string
+
+    DeleteReq:
+      type: object
+      required: [paths]
+      properties:
+        paths:
+          type: array
+          items:
+            type: string
+          minItems: 1
+
+    ZipReq:
+      type: object
+      required: [paths, dstName]
+      properties:
+        paths:
+          type: array
+          items:
+            type: string
+          minItems: 1
+        dstName:
+          type: string
+          maxLength: 255
+
+    UnzipReq:
+      type: object
+      required: [path, dstPath]
+      properties:
+        path:
+          type: string
+        dstPath:
+          type: string
+
+    ContentPutReq:
+      type: object
+      required: [path, baseUpdatedAt]
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+          description: 文本内容(可为空)
+        baseUpdatedAt:
+          type: string
+          format: date-time
+          description: 基准更新时间,用于冲突检测
+
+    TextContentDTO:
+      type: object
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        size:
+          type: integer
+          format: int64
+        mime:
+          type: string
+
+    ContentConflictDTO:
+      type: object
+      properties:
+        currentUpdatedAt:
+          type: string
+          format: date-time
+
+    # ---- 上传 ----
+    UploadInitReq:
+      type: object
+      required: [path, name]
+      properties:
+        path:
+          type: string
+          description: 目标目录路径
+        name:
+          type: string
+          maxLength: 255
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
+          type: string
+          description: 内容 SHA-256(秒传检查)
+        mtime:
+          type: integer
+          format: int64
+          description: 客户端文件修改时间(Unix 秒)
+
+    UploadCompleteReq:
+      type: object
+      required: [uploadId, path, name, sha256]
+      properties:
+        uploadId:
+          type: string
+        path:
+          type: string
+        name:
+          type: string
+          maxLength: 255
+        sha256:
+          type: string
+
+    UploadAbortReq:
+      type: object
+      required: [uploadId]
+      properties:
+        uploadId:
+          type: string
+
+    UploadInitResultDTO:
+      type: object
+      properties:
+        uploadId:
+          type: string
+        uploaded:
+          type: array
+          items:
+            type: integer
+          description: 已上传分片索引列表
+        chunkSize:
+          type: integer
+          format: int64
+
+    UploadInstantResultDTO:
+      type: object
+      properties:
+        instant:
+          type: boolean
+          description: 'true=秒传成功'
+        node:
+          $ref: '#/components/schemas/FileNodeDTO'
+
+    UploadChunkResultDTO:
+      type: object
+      properties:
+        index:
+          type: integer
+        uploaded:
+          type: integer
+
+    UploadCompleteResultDTO:
+      type: object
+      properties:
+        node:
+          $ref: '#/components/schemas/FileNodeDTO'
+
+    UploadStatusResultDTO:
+      type: object
+      properties:
+        uploadId:
+          type: string
+        uploaded:
+          type: array
+          items:
+            type: integer
+
+    # ---- 分享 ----
+    ShareCreateReq:
+      type: object
+      required: [path, remark]
+      properties:
+        path:
+          type: string
+        remark:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: |
+            分享备注(必填,1-100 字符)。
+            分享链接一旦发出就独立于 ACL 权限体系(改权限不会让它失效),
+            备注是用户辨认"这条链接给谁、为何发"的唯一线索,故强制填写。
+        password:
+          type: string
+          description: 访问密码(空=免密)
+        expireAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 过期时间(null=永久)
+        maxDownloads:
+          type: integer
+          nullable: true
+          description: 最大下载次数(null=不限)
+
+    ShareUpdateReq:
+      type: object
+      properties:
+        remark:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 新备注;备注为必填项,不接受空串(缺失表示不修改)
+        password:
+          type: string
+          nullable: true
+        expireAt:
+          type: string
+          format: date-time
+          nullable: true
+        maxDownloads:
+          type: integer
+          nullable: true
+
+    ShareItemDTO:
+      type: object
+      description: 分享列表项(用户侧与 /admin/shares 共用)
+      properties:
+        id:
+          type: string
+        token:
+          type: string
+        nodeName:
+          type: string
+          description: 分享节点名称;节点已删除时为空
+        nodePath:
+          type: string
+          description: 分享节点完整路径;节点已删除时为空
+        remark:
+          type: string
+          description: 分享备注
+        hasPassword:
+          type: boolean
+        downloads:
+          type: integer
+        maxDownloads:
+          type: integer
+          nullable: true
+        expireAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        isDir:
+          type: boolean
+        ownerId:
+          type: string
+          description: 属主用户 ID(用户侧恒为本人)
+        ownerName:
+          type: string
+          description: 属主用户名(仅管理端填充;已注销时为空)
+
+    ShareVerifyReq:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+
+    ShareCreateResultDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        token:
+          type: string
+        url:
+          type: string
+        hasPassword:
+          type: boolean
+
+    ShareInfoDTO:
+      type: object
+      properties:
+        name:
+          type: string
+        isDir:
+          type: boolean
+        needPassword:
+          type: boolean
+        expireAt:
+          type: string
+          format: date-time
+
+    # ---- 收藏 ----
+    FavoriteDTO:
+      type: object
+      properties:
+        nodeId:
+          type: string
+        path:
+          type: string
+        name:
+          type: string
+        isDir:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    FavoriteCreateReq:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+
+    # ---- 回收站 ----
+    TrashItemDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        path:
+          type: string
+        name:
+          type: string
+        isDir:
+          type: boolean
+        size:
+          type: integer
+          format: int64
+        deletedAt:
+          type: string
+          format: date-time
+        expireAt:
+          type: string
+          format: date-time
+
+    TrashRestoreReq:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+          minItems: 1
+
+    # ---- 搜索 ----
+    SearchResultDTO:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileNodeDTO'
+        total:
+          type: integer
+          format: int64
+
+    # ---- WebDAV ----
+    WebDAVInfoDTO:
+      type: object
+      properties:
+        url:
+          type: string
+        username:
+          type: string
+
+    # ---- 系统设置 ----
+    SettingDTO:
+      type: object
+      properties:
+        key:
+          type: string
+        value: {}
+
+    SettingSchemaDTO:
+      type: object
+      properties:
+        key:
+          type: string
+        desc:
+          type: string
+        type:
+          type: string
+          enum: [bool, int, string, list]
+        default:
+          type: string
+        min:
+          type: integer
+          format: int64
+        max:
+          type: integer
+          format: int64
+
+    # ---- 统计 ----
+    StatsResultDTO:
+      type: object
+      properties:
+        data: {}
+
+    # ---- 健康检查(不走 ApiResult 信封) ----
+    HealthResult:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        unhealthy:
+          type: array
+          items:
+            type: string
+          description: 已启用但离线的关键 daemon 名称(degraded 时存在)
+        daemons:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              enabled:
+                type: boolean
+              online:
+                type: boolean
+              lastSeenAt:
+                type: string
+                format: date-time
+              error:
+                type: string
+
+    # ---- 用户自添加应用 ----
+    UserAppDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
+          description: 仅允许 http(s)
+        icon:
+          type: string
+        enableFileApi:
+          type: boolean
+        sortOrder:
+          type: integer
+    UserAppReq:
+      type: object
+      required: [name, url]
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        url:
+          type: string
+          maxLength: 512
+        icon:
+          type: string
+        enableFileApi:
+          type: boolean
+
+# ============================================================================
+# Paths
+# ============================================================================
+paths:
+
+  # ===========================================================================
+  # Auth
+  # ===========================================================================
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: 登录
+      description: >-
+        登录,签发 access + refresh。refresh token 通过 Set-Cookie 下发;
+        原生客户端(请求无 Origin 头)另在响应体返回 refreshToken,浏览器不返回。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginReq'
+      responses:
+        '200':
+          description: 登录成功
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                description: 'refresh_token=...; HttpOnly; SameSite=Lax'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/LoginData'
+        '401':
+          description: 用户名或密码错误(业务码 1005)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '429':
+          description: |
+            失败锁定或单 IP 每小时上限(业务码 4005)。客户端必须据此停止重试并退避,
+            继续重试只会延长锁定。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: 注册
+      description: >-
+        注册(EnableRegister=false 时返回 403)。首个注册用户自动成为 admin。
+        原生客户端(请求无 Origin 头)响应体额外返回 refreshToken。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterReq'
+      responses:
+        '200':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/LoginData'
+        '403':
+          description: 注册未开启
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: 刷新 access token
+      description: >-
+        提取 refresh token 并签发新 access token,同时轮转 refresh token。提取顺序:
+        httpOnly cookie(Web)→ X-Refresh-Token 请求头(原生 App)→ 请求体 refreshToken(兜底)。
+        仅当 token 经非 cookie 通道(头/体)出示时,响应体才回传轮转后的 refreshToken
+        (调用方本就持有旧 token,无新增暴露);cookie 通道不回传。
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: X-Refresh-Token
+          in: header
+          required: false
+          schema:
+            type: string
+          description: 原生客户端携带的 refresh token(Web 不使用;cookie 优先)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshReq'
+      responses:
+        '200':
+          description: 刷新成功
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          user:
+                            $ref: '#/components/schemas/UserDTO'
+                          accessToken:
+                            type: string
+                          refreshToken:
+                            type: string
+                            description: 仅当 token 经非 cookie 通道出示时返回
+        '401':
+          description: refresh token 无效或已过期
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: 登出
+      description: >-
+        删除 refresh session(Redis + DB),清 cookie。
+        App 无 cookie,可经 X-Refresh-Token 头提交待吊销的 refresh token。
+      parameters:
+        - name: X-Refresh-Token
+          in: header
+          required: false
+          schema:
+            type: string
+          description: 原生客户端携带的 refresh token(缺省时回退 cookie)
+      responses:
+        '200':
+          description: 登出成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: 当前用户信息
+      description: 返回 `{user, groups, accessToken}` 三件套(不是扁平的用户对象)。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [user]
+                        properties:
+                          user:
+                            $ref: '#/components/schemas/UserDTO'
+                          groups:
+                            type: array
+                            items:
+                              type: string
+                            description: 所属组名列表
+                          accessToken:
+                            type: string
+                            description: 服务端刷新后的 access token(前端据此更新内存态)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/auth/unlock:
+    post:
+      tags: [Auth]
+      summary: PIN 解锁(已登录用户)
+      description: |
+        已登录用户通过 PIN 码快速解锁,校验成功后签发新 access token。
+        用于锁屏界面 PIN 解锁流程。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin:
+                  type: string
+                  pattern: '^\d{4,8}$'
+                  example: '123456'
+                  description: 4-8 位数字 PIN
+      responses:
+        '200':
+          description: 解锁成功,返回 user + accessToken
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          user:
+                            $ref: '#/components/schemas/UserDTO'
+                          accessToken:
+                            type: string
+        '401':
+          description: 未登录或 session 已失效
+        '403':
+          description: PIN 错误或未设置 PIN
+
+  /api/v1/auth/session-check:
+    get:
+      tags: [Auth]
+      summary: 检查当前 session 是否有效
+      description: |
+        仅校验 access token / cookie 是否仍有效,不签发新 token。
+        用于锁屏自动解锁判断。
+      responses:
+        '200':
+          description: 检查完成
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          valid:
+                            type: boolean
+                          user:
+                            $ref: '#/components/schemas/UserDTO'
+
+  # ---- 应用密码 ----
+  /api/v1/auth/app-passwords:
+    get:
+      tags: [AppPassword]
+      summary: 应用密码列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AppPasswordDTO'
+    post:
+      tags: [AppPassword]
+      summary: 创建应用密码
+      description: 创建应用密码,明文仅返回一次。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AppPasswordCreatedDTO'
+
+  /api/v1/auth/app-passwords/{id}:
+    delete:
+      tags: [AppPassword]
+      summary: 撤销应用密码
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 撤销成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  # ---- 个人资料 / 密码自助修改 ----
+  /api/v1/user/profile:
+    get:
+      tags: [Auth]
+      summary: 当前用户资料
+      description: 返回用户本体(可编辑字段)。组信息请用 /auth/me。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserDTO'
+    patch:
+      tags: [Auth]
+      summary: 更新个人资料
+      description: |
+        昵称 / 邮箱 / 头像均可缺省(表示不改动);显式传 null 或空串表示清空该字段。
+        头像仅接受 http(s) 绝对 URL;邮箱需格式合法且未被其他账号占用。
+        仅更新这三列,不影响 role / status / quota。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nickname:
+                  type: string
+                  maxLength: 64
+                email:
+                  type: string
+                  nullable: true
+                  maxLength: 128
+                avatar:
+                  type: string
+                  nullable: true
+                  maxLength: 256
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserDTO'
+        '409':
+          description: 邮箱已被其他账号使用
+
+  /api/v1/user/password:
+    post:
+      tags: [Auth]
+      summary: 修改登录密码
+      description: |
+        校验原密码后更新密码。原密码错误计入失败锁定(5 次 / 15 分钟)。
+        成功后除当前会话外的全部 refresh 会话被吊销,并失效 WebDAV 应用密码校验缓存。
+        错误约定(与 /auth/unlock 一致,避免触发前端全局 401 会话流程):
+        原密码错误 → 403 + 1004;失败锁定 → 429;强度不足 / 与原密码相同 → 400 + 4002。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oldPassword, newPassword]
+              properties:
+                oldPassword:
+                  type: string
+                  minLength: 6
+                  maxLength: 128
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '400':
+          description: 密码强度不足或与原密码相同
+        '403':
+          description: 原密码错误
+        '429':
+          description: 尝试次数过多(失败锁定)
+
+  # ---- OAuth ----
+  /api/v1/auth/oauth/providers:
+    get:
+      tags: [OAuth]
+      summary: 列出已启用的 provider
+      description: 前端渲染 OAuth 登录按钮用。
+      security: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/OAuthProviderDTO'
+
+  /api/v1/auth/oauth/{provider}:
+    get:
+      tags: [OAuth]
+      summary: 跳转到 IdP 授权页
+      description: 后端 302 重定向到 IdP 授权页(带 state 防 CSRF)。
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: 重定向到 IdP 授权页
+
+  /api/v1/auth/oauth/{provider}/callback:
+    get:
+      tags: [OAuth]
+      summary: IdP 回调
+      description: |
+        IdP 回调,校验 state,换 token + 获取用户信息 + 匹配/创建本地用户。
+        成功后 302 回前端 /oauth/success,带 httpOnly refresh cookie;
+        失败回 /oauth/error?msg=...。
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: 重定向到前端 /oauth/success 或 /oauth/error
+
+  /api/v1/auth/oauth/bind:
+    post:
+      tags: [OAuth]
+      summary: 绑定第三方身份
+      description: 已登录用户绑定第三方身份(provider + code)。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OAuthBindReq'
+      responses:
+        '200':
+          description: 绑定成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '409':
+          description: 该第三方身份已绑定其他用户
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/auth/oauth/bind/{identityId}:
+    delete:
+      tags: [OAuth]
+      summary: 解绑第三方身份
+      parameters:
+        - name: identityId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 解绑成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/auth/oauth/identities:
+    get:
+      tags: [OAuth]
+      summary: 我的已绑身份列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ExternalIdentityDTO'
+
+  # ---- 组织架构同步 ----
+  /api/v1/admin/org-sync/status:
+    get:
+      tags: [OrgSync]
+      summary: 上次同步结果
+      description: 获取上次同步结果(时间/变更数/错误)。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OrgSyncStatusDTO'
+
+  /api/v1/admin/org-sync/run:
+    post:
+      tags: [OrgSync]
+      summary: 手动触发同步
+      responses:
+        '200':
+          description: 触发成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '409':
+          description: 同步进行中,请勿重复触发
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/org-sync/config:
+    get:
+      tags: [OrgSync]
+      summary: 查看同步配置
+      description: 查看 driver/interval 等同步配置。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+    patch:
+      tags: [OrgSync]
+      summary: 更新同步配置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  # ===========================================================================
+  # Files
+  # ===========================================================================
+  /api/v1/files:
+    get:
+      tags: [Files]
+      summary: 列目录
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/SortParam'
+        - name: dir
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+          description: 排序方向
+        - name: view
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [list, grid]
+            default: list
+        - name: showHidden
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: 是否包含隐藏项
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FileListResult'
+
+  /api/v1/files/meta:
+    get:
+      tags: [Files]
+      summary: 单文件/目录元信息
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FileMetaDTO'
+
+  /api/v1/files/tree:
+    get:
+      tags: [Files]
+      summary: 目录树
+      description: 只返回目录节点(惰性加载,前端展开时再请求子树)。
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/FileNodeDTO'
+
+  /api/v1/files/properties:
+    get:
+      tags: [Files]
+      summary: 属性详情
+      description: 目录含子项统计(childCount / totalSize)。
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FilePropertiesDTO'
+
+  /api/v1/files/mkdir:
+    post:
+      tags: [Files]
+      summary: 新建目录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MkdirReq'
+      responses:
+        '200':
+          description: 创建成功,返回新目录节点
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FileNodeDTO'
+        '409':
+          description: 同名已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/files/rename:
+    post:
+      tags: [Files]
+      summary: 重命名
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameReq'
+      responses:
+        '200':
+          description: 重命名成功,返回更新后的节点
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FileNodeDTO'
+        '409':
+          description: 同名已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/files/copy:
+    post:
+      tags: [Files]
+      summary: 复制
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyReq'
+      responses:
+        '200':
+          description: 复制成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/files/move:
+    post:
+      tags: [Files]
+      summary: 移动
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveReq'
+      responses:
+        '200':
+          description: 移动成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/files/delete:
+    post:
+      tags: [Files]
+      summary: 删除(进回收站)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteReq'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '403':
+          description: 无权限,或目标为受保护目录(如 `.SCloud-Config`),错误码 2001
+
+  /api/v1/files/zip:
+    post:
+      tags: [Files]
+      summary: 压缩
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZipReq'
+      responses:
+        '200':
+          description: 压缩成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/files/unzip:
+    post:
+      tags: [Files]
+      summary: 解压
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnzipReq'
+      responses:
+        '200':
+          description: 解压成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/files/download:
+    get:
+      tags: [Files]
+      summary: 下载
+      description: 下载单文件(支持 Range)或下载目录为 zip。
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+        - name: as
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [zip]
+          description: 'as=zip 下载目录为 zip'
+      responses:
+        '200':
+          description: 文件流
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Partial Content(Range 请求)
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+
+  # ==========================================================================
+  # ACL — sc_acl_users / sc_acl_groups 的唯一外部写入口。
+  # 没有这组端点时,除"注册时给自己家目录授权"外无法把任何目录授予他人,
+  # 非 owner 的有效权限恒为 0,共享空间与用户组不可用。
+  # ==========================================================================
+  /api/v1/files/acl:
+    get:
+      tags: [ACL]
+      summary: 列出节点的 ACL 条目
+      description: |
+        需要对该节点的管理权限(admin 或节点 owner)。返回用户级与组级 ACL 条目,
+        以及请求者对该节点的有效权限位。
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NodeACLResult'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/files/acl/user:
+    put:
+      tags: [ACL]
+      summary: 设置/更新用户级 ACL
+      description: |
+        upsert 语义。perm 为权限位掩码,只能取值 1/2/4/8/16/32 的任意组合
+        (读/写/删/分享/上传/下载);0 表示显式无权限(用于覆盖更深层的授予)。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, userId, perm]
+              properties:
+                path:
+                  type: string
+                  example: /home/alice/team
+                userId:
+                  type: string
+                  description: 目标用户 ID(十进制字符串,避免 Snowflake 精度丢失)
+                  example: '1757865600000000001'
+                perm:
+                  type: integer
+                  example: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [ACL]
+      summary: 删除用户级 ACL
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/files/acl/group:
+    put:
+      tags: [ACL]
+      summary: 设置/更新组级 ACL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, groupId, perm]
+              properties:
+                path:
+                  type: string
+                groupId:
+                  type: string
+                  description: 目标用户组 ID(十进制字符串,避免 Snowflake 精度丢失)
+                  example: '1757865600000000002'
+                perm:
+                  type: integer
+                  example: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [ACL]
+      summary: 删除组级 ACL
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+        - name: groupId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/principals:
+    get:
+      tags: [ACL]
+      summary: 授权目标候选检索
+      description: |
+        供授权 UI 挑选被授权主体。仅返回 id / name / nickname 最小标识集合,
+        不含邮箱等字段。type=user 时 q 至少 2 个字符(短于此返回空集,
+        作为用户枚举门槛);type=group 返回全部用户组。
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [user, group]
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          users:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/NodeACLSubject'
+                          groups:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/NodeACLSubject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/files/granted:
+    get:
+      tags: [ACL]
+      summary: 共享给我（我被授予的节点）
+      description: |
+        列出"被显式授予我 ACL 且当前可读"的节点：用户级 ∪ 组级授予(含经组间接获得);
+        排除属主为自己的节点；祖先与后代同时命中时只保留祖先；仅返回有效权限含
+        Read 的节点。最多 200 条，超出时 truncated=true。与 /files/acl 互为反向
+        （后者是"我授予出去"的管理视角）。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                path:
+                                  type: string
+                                name:
+                                  type: string
+                                isDir:
+                                  type: boolean
+                                perm:
+                                  type: integer
+                                  description: 我对该节点的有效权限位掩码
+                                ownerId:
+                                  type: string
+                                  description: 属主 ID（十进制字符串，防 JS 精度丢失）
+                                ownerName:
+                                  type: string
+                                  description: 属主用户名（解析失败为空串）
+                          truncated:
+                            type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/files/content:
+    get:
+      tags: [Files]
+      summary: 获取文本内容
+      description: 获取文本内容(限 5MB)。
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TextContentDTO'
+        '400':
+          description: 非文本文件不可编辑
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    put:
+      tags: [Files]
+      summary: 保存文本内容
+      description: 保存文本内容(带 If-Match 冲突检测)。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContentPutReq'
+      responses:
+        '200':
+          description: 保存成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '409':
+          description: 文件已被修改,冲突
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ContentConflictDTO'
+
+  # ===========================================================================
+  # Upload
+  # ===========================================================================
+  /api/v1/upload/init:
+    post:
+      tags: [Upload]
+      summary: 初始化上传 / 秒传检查
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadInitReq'
+      responses:
+        '200':
+          description: 初始化成功(秒传或需上传)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/UploadInstantResultDTO'
+                          - $ref: '#/components/schemas/UploadInitResultDTO'
+
+  /api/v1/upload/chunk:
+    post:
+      tags: [Upload]
+      summary: 分片上传
+      description: multipart FormData 上传分片。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [uploadId, index, total, chunk]
+              properties:
+                uploadId:
+                  type: string
+                index:
+                  type: integer
+                total:
+                  type: integer
+                chunk:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UploadChunkResultDTO'
+
+  /api/v1/upload/complete:
+    post:
+      tags: [Upload]
+      summary: 合并分片
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadCompleteReq'
+      responses:
+        '200':
+          description: 合并成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UploadCompleteResultDTO'
+        '500':
+          description: hash 校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/upload/status:
+    get:
+      tags: [Upload]
+      summary: 查询已上传分片
+      description: 查询已上传分片(断点续传)。
+      parameters:
+        - name: uploadId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UploadStatusResultDTO'
+
+  /api/v1/upload/abort:
+    post:
+      tags: [Upload]
+      summary: 取消并清理临时分片
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadAbortReq'
+      responses:
+        '200':
+          description: 取消成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  # ===========================================================================
+  # Share
+  # ===========================================================================
+  /api/v1/shares:
+    post:
+      tags: [Share]
+      summary: 创建分享
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareCreateReq'
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ShareCreateResultDTO'
+    get:
+      tags: [Share]
+      summary: 我的分享列表
+      description: |
+        仅返回当前用户创建的分享。
+        支持按关键词(备注/路径)、状态、密码保护、创建时间范围筛选。
+        时间参数与安全日志页同约定:纯日期按 UTC 日解释,to 自动含当天。
+        非法筛选值(如未知 status)返回 400 而非静默忽略 —— 静默忽略会让调用者
+        以为筛选生效,实际拿到未筛选的全量列表。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: keyword
+          in: query
+          schema:
+            type: string
+          description: 模糊匹配备注或分享节点路径
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, expired, exhausted]
+          description: active=未过期且次数未用尽;expired=已过期;exhausted=未过期但次数用尽
+        - name: hasPassword
+          in: query
+          schema:
+            type: boolean
+          description: true=仅看有密码保护的,false=仅看免密
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: 创建时间下界(YYYY-MM-DD 或 RFC3339)
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: 创建时间上界(含当天)
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/ShareItemDTO'
+                          total:
+                            type: integer
+                            format: int64
+
+  /api/v1/admin/shares:
+    get:
+      tags: [Admin]
+      summary: 全站分享列表(管理员)
+      description: |
+        查看"谁把什么文件分享出去了、还有哪些链接在生效"。
+
+        为什么需要:分享链接一旦发出就独立于 ACL 权限体系,用户改权限/退出组/
+        调岗都不会让它失效,普通用户的"我的分享"只能管自己那一份,因此必须有
+        一个全局视角来收口敏感文件的对外暴露。
+
+        本接口是只读且高频的,因此**查询本身不写安全日志** —— 逐次落库会把安全
+        日志淹没在噪声里,反而让真正需要被发现的授权变更难以检索。
+        管理员的撤销操作会写(见 DELETE /admin/shares/{id})。
+
+        属主筛选可用 owner(用户名)或 ownerId(用户 ID),ownerId 优先;
+        指定的用户名不存在时返回空列表而非报错,避免该接口沦为用户名枚举器。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - name: owner
+          in: query
+          schema:
+            type: string
+          description: 按分享人用户名筛选(不存在则返回空列表)
+        - name: ownerId
+          in: query
+          schema:
+            type: string
+          description: 按分享人用户 ID 筛选(优先于 owner)
+        - name: keyword
+          in: query
+          schema:
+            type: string
+          description: 模糊匹配备注或分享节点路径
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, expired, exhausted]
+        - name: hasPassword
+          in: query
+          schema:
+            type: boolean
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: 创建时间下界(YYYY-MM-DD 或 RFC3339)
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: 创建时间上界(含当天)
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/ShareItemDTO'
+                          total:
+                            type: integer
+                            format: int64
+  /api/v1/admin/shares/{id}:
+    delete:
+      tags: [Admin]
+      summary: 取消任意分享(管理员)
+      description: |
+        撤销指定分享:token 立即失效,并吊销该分享的全部 verify session。
+
+        为什么管理员需要这个能力:分享链接独立于 ACL 权限体系 —— 用户改权限、
+        退组、调岗都不会让已发出的链接失效。若管理员只能"看"不能"撤",发现敏感
+        文件被对外分享时就毫无处置手段。
+
+        这是权限扩张动作(可撤销他人创建的链接),因此写入安全日志:
+        action = share_admin_revoke,resource 为被分享的路径,
+        detail 含 shareId 与 ownerId。写日志失败不阻断撤销本身。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 已取消
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '403':
+          description: 非管理员
+        '404':
+          description: 分享不存在
+
+  /api/v1/admin/shares/batch-revoke:
+    post:
+      tags: [Admin]
+      summary: 批量撤销分享(管理员)
+      description: |
+        逐条走与单个撤销完全相同的 Delete 路径与审计动作(share_admin_revoke),
+        不另开旁路;单条失败不影响其余。
+
+        响应回报成功/失败计数 —— 把部分失败当成全部成功会让管理员误以为
+        敏感链接都已撤掉(安全错觉),前端必须如实提示。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  description: 分享 ID 列表(Snowflake 以字符串传输,避免 JS 精度丢失)
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: 已处理(注意检查 failed 计数)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          deleted:
+                            type: integer
+                            description: 成功撤销条数
+                          failed:
+                            type: integer
+                            description: 失败条数
+        '403':
+          description: 非管理员
+
+  /api/v1/shares/{id}:
+    patch:
+      tags: [Share]
+      summary: 更新分享(备注/密码/有效期/限额)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareUpdateReq'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    delete:
+      tags: [Share]
+      summary: 取消分享
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 取消成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/s/{token}:
+    get:
+      tags: [Share]
+      summary: 校验分享 token
+      description: 校验 token,返回元信息 + 是否需密码。
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ShareInfoDTO'
+        '404':
+          description: 分享不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '410':
+          description: 分享已过期或下载次数已用尽
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/s/{token}/verify:
+    post:
+      tags: [Share]
+      summary: 提交分享密码
+      description: 提交密码,成功后下发短期访问 cookie(30 分钟)。
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareVerifyReq'
+      responses:
+        '200':
+          description: 验证成功
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [verified]
+                        properties:
+                          verified:
+                            type: boolean
+                            description: 固定为 true;前端以此确认密码通过
+        '403':
+          description: 分享密码错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/s/{token}/list:
+    get:
+      tags: [Share]
+      summary: 浏览分享目录
+      description: 需密码访问的必须先 verify 获得 cookie。
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 分享子目录路径(必须在分享节点子树内)
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FileListResult'
+        '403':
+          description: 需密码或密码错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/s/{token}/download:
+    get:
+      tags: [Share]
+      summary: 下载分享文件
+      description: 下载单文件或目录 zip。需密码访问的必须先 verify。
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: as
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [zip]
+      responses:
+        '200':
+          description: 文件流
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+
+  # ===========================================================================
+  # Favorites
+  # ===========================================================================
+  /api/v1/favorites:
+    post:
+      tags: [Favorites]
+      summary: 收藏
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoriteCreateReq'
+      responses:
+        '200':
+          description: 收藏成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    get:
+      tags: [Favorites]
+      summary: 收藏列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/FavoriteDTO'
+                          total:
+                            type: integer
+                            format: int64
+    delete:
+      tags: [Favorites]
+      summary: 取消收藏(按路径)
+      description: 前端按路径操作,故本方法走 `?path=`;`/favorites/{nodeId}` 为兼容旧接口的保留形态。
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+      responses:
+        '200':
+          description: 取消成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '400':
+          description: 缺少 path 参数或 nodeId
+
+  /api/v1/favorites/{nodeId}:
+    delete:
+      tags: [Favorites]
+      summary: 取消收藏
+      parameters:
+        - name: nodeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 取消成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  # ===========================================================================
+  # Trash
+  # ===========================================================================
+  /api/v1/trash:
+    get:
+      tags: [Trash]
+      summary: 回收站列表
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/TrashItemDTO'
+                          total:
+                            type: integer
+                            format: int64
+
+  /api/v1/trash/restore:
+    post:
+      tags: [Trash]
+      summary: 还原
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrashRestoreReq'
+      responses:
+        '200':
+          description: 还原成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/trash/{id}:
+    delete:
+      tags: [Trash]
+      summary: 彻底删除
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  # ===========================================================================
+  # Search
+  # ===========================================================================
+  /api/v1/search:
+    get:
+      tags: [Search]
+      summary: 全文检索
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+          description: 搜索关键词
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [file, dir]
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/PageParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SearchResultDTO'
+
+  # ===========================================================================
+  # Preview & Thumbnail
+  # ===========================================================================
+  /api/v1/preview:
+    get:
+      tags: [Preview]
+      summary: 预览内容
+      description: |
+        预览内容(流式、JSON 或重定向)。鉴权为 `MediaAuth`:优先 `Authorization`,
+        否则校验 `?ticket=`(由 `/files/media-ticket` 签发),因此 `<audio>/<video>/<img>`
+        这类无法带头的请求可直连。
+
+        - 二进制可预览内容 → `200`(或 Range 请求 → `206` + `Content-Range`)
+        - 文本类 → `200` + JSON `{viewer, content, language, contentType, size}`
+        - 不可预览 → `200` + JSON `{previewable:false, viewer, message}`
+        - 外部预览/重定向 → `302`
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+        - name: ticket
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 媒体票据(无 Authorization 头时使用)
+      responses:
+        '200':
+          description: 预览流(二进制)或 JSON 描述(文本/不可预览)
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '206':
+          description: 部分内容(Range 请求);多段 Range 会被忽略并返回 200 全量
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '302':
+          description: 重定向到预览 URL
+        '416':
+          description: Range 越界
+
+  /api/v1/thumbnail:
+    get:
+      tags: [Preview]
+      summary: 缩略图
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 32
+            maximum: 1024
+            default: 256
+          description: 边长(像素);超出 32–1024 会被钳制
+      responses:
+        '200':
+          description: |
+            缩略图图片流。生成中会先返回占位图,并在响应头标注
+            `X-Thumbnail-Status: GENERATING`;命中缓存时带 `X-Thumbnail-Cache`。
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+
+  # ===========================================================================
+  # WebDAV Info
+  # ===========================================================================
+  /api/v1/webdav/info:
+    get:
+      tags: [WebDAV]
+      summary: WebDAV 挂载信息
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/WebDAVInfoDTO'
+
+  # ===========================================================================
+  # Admin
+  # ===========================================================================
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      summary: 用户列表(支持关键字/状态/角色/注册时间区间筛选)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: q
+          in: query
+          description: 关键字,模糊匹配用户名 / 昵称 / 邮箱(大小写不敏感)
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: 账号状态
+          schema:
+            type: string
+            enum: [active, disabled]
+        - name: role
+          in: query
+          description: 角色
+          schema:
+            type: string
+            enum: [admin, user]
+        - name: createdFrom
+          in: query
+          description: |
+            注册时间起点(含)。取值 YYYY-MM-DD 时按 **UTC 日** 零点解释;
+            也可传 RFC3339(带偏移)以按调用方本地时区判定"哪一天"。
+          schema:
+            type: string
+            example: '2026-09-01'
+        - name: createdTo
+          in: query
+          description: |
+            注册时间终点(**含**当天)。YYYY-MM-DD 由后端换算成次日零点,
+            内部按左闭右开比较,因此不会漏掉截止日当天产生的记录。
+          schema:
+            type: string
+            example: '2026-09-30'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/AdminUserDTO'
+                          total:
+                            type: integer
+                            format: int64
+    post:
+      tags: [Admin]
+      summary: 管理员建号
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 64
+                password:
+                  type: string
+                  minLength: 8
+                  description: ≥8 位且含大小写字母与数字
+                email:
+                  type: string
+                role:
+                  type: string
+                  enum: [admin, user]
+                status:
+                  type: integer
+                  description: '1=正常 0=禁用'
+                quotaBytes:
+                  type: integer
+                  format: int64
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '409':
+          description: 用户名已存在
+
+  /api/v1/admin/users/{id}:
+    patch:
+      tags: [Admin]
+      summary: 修改用户(状态/配额/角色)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: integer
+                  description: '1=正常 0=禁用'
+                quotaBytes:
+                  type: integer
+                  format: int64
+                role:
+                  type: string
+                  enum: [admin, user]
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    delete:
+      tags: [Admin]
+      summary: 冻结账号(软删除,可恢复)
+      description: 冻结只打 `frozen_at` 时间戳,不删文件、不动分享;恢复走 `/admin/users/{id}/restore`。
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 已冻结
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/groups:
+    get:
+      tags: [Admin]
+      summary: 组列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                            createdAt:
+                              type: string
+                              format: date-time
+    post:
+      tags: [Admin]
+      summary: 创建组
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/team-spaces:
+    get:
+      tags: [Admin]
+      summary: 团队空间列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                            description:
+                              type: string
+                            icon:
+                              type: string
+                              maxLength: 64
+                              description: >-
+                                图标短名(与前端 createIcon 的 ICON_MAP 键同口径,如 folder_shared);
+                                空串表示客户端回退默认图标。服务端只校验长度与字符集(字母/数字/下划线/连字符),
+                                不做白名单 —— 图标集随前端增删,渲染侧对未知名称留空。
+                            ownerId:
+                              type: string
+                            rootPath:
+                              type: string
+                              description: >-
+                                空间在共享空间下的根目录(如 /shared/name),成员通过该节点上的
+                                用户级 ACL 获得访问权。改名不改目录,故可能不等于 /shared/<当前名称>。
+                            memberCount:
+                              type: integer
+                              description: 成员数(仅列表接口返回;创建/更新响应恒为 0)
+                            usageBytes:
+                              type: integer
+                              format: int64
+                              description: 空间目录子树的占用字节数(仅列表接口返回)
+                            createdAt:
+                              type: string
+                              format: date-time
+                            updatedAt:
+                              type: string
+                              format: date-time
+    post:
+      tags: [Admin]
+      summary: 创建团队空间
+      description: |
+        与用户组的分工:组是权限授予载体(组级 ACL),团队空间是管理员创建的协作单元。
+
+        创建时会一并建立目录 `/shared/<name>`(若 `/shared` 不存在则懒创建 —— 迁移 000004
+        只在当时已有用户时插入该节点)。成员加入时在该节点上写入用户级 ACL,掩码默认
+        51 = Read|Write|Upload|Download(不含 Delete 与 Share)。
+
+        名称会成为目录名,故拒绝包含路径分隔符与各平台文件名保留字符(中文等其他字符允许)。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+                description:
+                  type: string
+                  maxLength: 255
+                icon:
+                  type: string
+                  maxLength: 64
+                  description: 图标短名(如 folder_shared);省略或空串 = 默认图标
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '409':
+          description: |-
+            同名空间已存在;或库内名称空闲但 /shared 下已有同名目录
+            (典型来源:旧空间改名后留下的目录)——此时拒绝静默复用,避免两个空间指向同一批内容。
+
+  /api/v1/admin/team-spaces/{id}:
+    patch:
+      tags: [Admin]
+      summary: 更新团队空间(名称/描述/图标)
+      description: >-
+        **改名不改目录**:root_path 创建后不变(移动目录需重写整棵子树的 path 并逐层失效权限缓存,
+        属 operation_service.Rename 的职责)。因此空间名只承担展示职责,管理页会显示实际目录。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+                description:
+                  type: string
+                  maxLength: 255
+                icon:
+                  type: string
+                  maxLength: 64
+                  description: 图标短名(如 folder_shared);空串 = 恢复默认图标
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '404':
+          description: 空间不存在
+    delete:
+      tags: [Admin]
+      summary: 删除团队空间
+      description: |
+        回收全部成员在空间根目录上的 ACL(撤权即时生效)→ 软删空间根目录子树(进回收站,
+        可恢复)→ 删除空间行。关联的 sc_team_space_members 由数据库 ON DELETE CASCADE 清理。
+
+        **目录随空间一起删(软删)**:空间删了目录不该继续留着(否则是无主孤儿目录);
+        软删而非硬删,子树里的用户文件在回收站保留期内仍可还原。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '404':
+          description: 空间不存在
+
+  /api/v1/admin/team-spaces/{id}/members:
+    get:
+      tags: [Admin]
+      summary: 团队空间成员分页列表
+      description: keyword 模糊匹配用户名/昵称;page 从 1 起,page_size 默认 50。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+        - $ref: '#/components/parameters/PageParam'
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 500
+        - name: keyword
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/TeamSpaceMemberDTO'
+                          total:
+                            type: integer
+                            format: int64
+    post:
+      tags: [Admin]
+      summary: 将用户加入团队空间
+      description: >-
+        userId 以字符串传输(Snowflake 超出 JS 安全整数上限)。perm 可选,
+        缺省(0)时套用默认掩码 51 = Read|Write|Upload|Download。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+                perm:
+                  type: integer
+                  description: 权限位掩码(可选,缺省用默认掩码;显式 0 会被拒绝)
+      responses:
+        '200':
+          description: 添加成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/team-spaces/{id}/members/{userId}:
+    patch:
+      tags: [Admin]
+      summary: 调整成员的空间权限位掩码
+      description: |
+        成员行与 ACL 行一起改 —— 只改其一都会造成"界面显示"与"实际访问权"不一致。
+
+        对**非成员**调用返回 404:"调整权限"不该有"顺手新增成员"的副作用。
+        `perm = 0` 被拒绝:成员至少保留一项,完全收回请改用 DELETE 移除成员。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                perm:
+                  type: integer
+                  description: 权限位掩码(读1/写2/删4/分享8/上传16/下载32 的按位或)
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '400':
+          description: 掩码为 0 或包含未知位
+        '404':
+          description: 空间不存在,或该用户不是空间成员
+    delete:
+      tags: [Admin]
+      summary: 将用户移出团队空间
+      description: 回收该成员在空间根目录上的 ACL 并失效其权限缓存,即时生效。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 移除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/recycle:
+    get:
+      tags: [Admin]
+      summary: 全站回收站列表(管理员)
+      description: |
+        跨用户查看回收站条目,附带属主用户名。
+
+        为什么需要:用户侧 /trash 只呈现"删除者 ∪ 属主"的条目,而删除动作不写
+        安全日志 —— 没有这个视图,管理员无法回答"谁删了什么、还有多少数据
+        压着配额没释放"。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: keyword
+          in: query
+          schema:
+            type: string
+          description: 模糊匹配名称或原始路径
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id:
+                                  type: string
+                                path:
+                                  type: string
+                                name:
+                                  type: string
+                                isDir:
+                                  type: boolean
+                                size:
+                                  type: integer
+                                  format: int64
+                                ownerId:
+                                  type: string
+                                ownerName:
+                                  type: string
+                                deletedAt:
+                                  type: string
+                                  format: date-time
+                                expireAt:
+                                  type: string
+                                  format: date-time
+                          total:
+                            type: integer
+                            format: int64
+
+  /api/v1/admin/recycle/restore:
+    post:
+      tags: [Admin]
+      summary: 还原回收项(跨用户)
+      description: |
+        非破坏性操作;服务层以 user.Role == "admin" 放行,与用户侧复用同一条
+        校验路径。同名冲突时服务端自动重命名(_restored 后缀)。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: 已还原
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/recycle/{id}:
+    delete:
+      tags: [Admin]
+      summary: 彻底删除回收项(跨用户,不可逆)
+      description: 永久销毁数据并立即释放属主配额;引用计数归零才物理删除 blob。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 已彻底删除
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '404':
+          description: 回收项不存在
+
+  /api/v1/admin/storage:
+    get:
+      tags: [Admin]
+      summary: 存储后端列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                            driver:
+                              type: string
+                              enum: [local, s3, webdav]
+                            mountPath:
+                              type: string
+                            isDefault:
+                              type: boolean
+                            createdAt:
+                              type: string
+                              format: date-time
+    post:
+      tags: [Admin]
+      summary: 新增存储后端
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name, driver, mountPath, config]
+              properties:
+                id:
+                  type: string
+                name:
+                  type: string
+                driver:
+                  type: string
+                  enum: [local, s3, webdav]
+                mountPath:
+                  type: string
+                isDefault:
+                  type: boolean
+                config:
+                  type: object
+                  description: 驱动特定配置(S3/WebDAV 等,加密存储)
+      responses:
+        '200':
+          description: 新增成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/storage/{id}:
+    patch:
+      tags: [Admin]
+      summary: 修改存储后端
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                mountPath:
+                  type: string
+                isDefault:
+                  type: boolean
+                config:
+                  type: object
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    delete:
+      tags: [Admin]
+      summary: 删除存储后端记录
+      description: |
+        仅删除 `sc_storage_backends` 表记录(管理端 CRUD);**运行时后端清单来自
+        `config.yaml` 的 `storage` 段**,删除后仍需改配置并重启主进程才会真正下线。
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/system/settings:
+    get:
+      tags: [Admin]
+      summary: 获取系统设置
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SettingDTO'
+    patch:
+      tags: [Admin]
+      summary: 批量更新系统设置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                settings:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SettingDTO'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+  /api/v1/admin/system/settings/schema:
+    get:
+      tags: [Admin]
+      summary: 设置 schema(类型/范围/默认)
+      description: 返回所有设置项的 schema 定义(原规范误记为 `OPTIONS /admin/system/settings`)。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SettingSchemaDTO'
+
+  /api/v1/admin/system/refresh:
+    post:
+      tags: [Admin]
+      summary: 刷新 KV 变更到内存缓存
+      responses:
+        '200':
+          description: 刷新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/stats:
+    get:
+      tags: [Admin]
+      summary: 统计(用量/活跃)
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StatsResultDTO'
+
+  /api/v1/admin/stats/system:
+    get:
+      tags: [Admin]
+      summary: 系统全局统计(读 Redis 缓存)
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StatsResultDTO'
+
+  /api/v1/admin/stats/users:
+    get:
+      tags: [Admin]
+      summary: 用户空间排行
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StatsResultDTO'
+
+  /api/v1/admin/stats/storage:
+    get:
+      tags: [Admin]
+      summary: 存储后端用量
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StatsResultDTO'
+
+  /api/v1/admin/stats/filetypes:
+    get:
+      tags: [Admin]
+      summary: 文件类型分布
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StatsResultDTO'
+
+  /api/v1/admin/stats/trend:
+    get:
+      tags: [Admin]
+      summary: 趋势图(读快照表)
+      parameters:
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 30
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StatsResultDTO'
+
+  # ===========================================================================
+  # 以下为补充补齐的端点(此前缺失于规范,均与代码逐条核对)
+  # ===========================================================================
+
+  /health:
+    get:
+      tags: [System]
+      summary: 健康检查(根级端点，不在 /api/v1 前缀下)
+      description: |
+        公开端点。`status` 枚举 `ok|degraded`:
+        关键 daemon(`scanner`/`indexer`/`stats`)**已启用却离线**时,
+        返回 **HTTP 503** + `status=degraded` + `unhealthy[]`(未启用的 daemon 不计入)。
+        因此容器探活不能只判 200,还要看 `status`。
+      security: []
+      responses:
+        '200':
+          description: 全部正常(或未启用任何 daemon)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResult'
+        '503':
+          description: 有已启用但离线的关键 daemon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResult'
+
+  /api/v1/settings/public:
+    get:
+      tags: [System]
+      summary: 公开设置(登录页/锁屏主题用)
+      security: []
+      responses:
+        '200':
+          description: 成功,`data.settings` 为键值 map(仅白名单子集)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          settings:
+                            type: object
+                            additionalProperties:
+                              type: string
+                            description: |
+                              白名单键:BRAND_NAME / LOGO_URL / THEME_MODE / PRIMARY_COLOR /
+                              SECONDARY_COLOR / AUTO_LOCK_MINUTES / PREVIEW_MAX_* /
+                              SHEET_MAX_* / XLSX_IMPORT_MAX_* / WEATHER_PROVIDER / WEATHER_CITY
+
+  /api/v1/bing/wallpapers:
+    get:
+      tags: [System]
+      summary: Bing 每日壁纸(服务端缓存 6h,返回近 7 天)
+      security: []
+      responses:
+        '200':
+          description: 成功,`data` 为壁纸 URL 列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            url:
+                              type: string
+                            startDate:
+                              type: string
+
+  /api/v1/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: 发送密码重置验证码
+      description: 邮件未启用或用户不存在时也返回成功(防账号枚举)。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+      responses:
+        '200':
+          description: 已受理(不保证真的发出邮件)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '429':
+          description: 发送过于频繁(业务码 4005)
+
+  /api/v1/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: 用验证码重置密码
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, code, newPassword]
+              properties:
+                username:
+                  type: string
+                code:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 8
+                  description: ≥8 位且含大小写字母与数字
+      responses:
+        '200':
+          description: 重置成功(全部已签发 token 失效)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '400':
+          description: 验证码错误或密码强度不足(业务码 4002)
+
+  /api/v1/auth/lock-pin:
+    post:
+      tags: [Auth]
+      summary: 设置锁屏 PIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin:
+                  type: string
+                  description: 纯数字 PIN
+                oldPin:
+                  type: string
+                  description: 已设置过 PIN 时必填
+      responses:
+        '200':
+          description: 设置成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '403':
+          description: 旧 PIN 错误(业务码 1005,该端点按 403 返回)
+
+  /api/v1/auth/lock-pin/status:
+    get:
+      tags: [Auth]
+      summary: 查询是否已设置锁屏 PIN
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          hasPin:
+                            type: boolean
+                            description: 当前账号是否已设置锁屏 PIN(字段名为 hasPin,不是 enabled)
+
+  /api/v1/files/recent:
+    get:
+      tags: [Files]
+      summary: 最近文件(仅本人,过滤目录)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FileListResult'
+
+  /api/v1/files/media-ticket:
+    get:
+      tags: [Preview]
+      summary: 签发媒体票据(<audio>/<video>/<img> 无法带头)
+      description: 签发前先校验 PermRead;票据 HMAC 绑定 userID+path+exp,有效期 2h。
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [ticket, expiresAt]
+                        properties:
+                          ticket:
+                            type: string
+                          expiresAt:
+                            type: integer
+                            format: int64
+                            description: 'Unix 秒整数(不是 RFC3339 字符串)'
+        '403':
+          description: 无读权限(业务码 2001)
+
+  /api/v1/files/versions:
+    get:
+      tags: [Files]
+      summary: 列出某文件的历史版本
+      parameters:
+        - name: nodeId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: 成功,`data` 为版本数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            nodeId:
+                              type: string
+                            storagePath:
+                              type: string
+                            sizeBytes:
+                              type: integer
+                              format: int64
+                            createdBy:
+                              type: string
+                            createdAt:
+                              type: string
+                              format: date-time
+        '400':
+          description: nodeId 无效(业务码 4002)
+
+  /api/v1/files/versions/restore:
+    post:
+      tags: [Files]
+      summary: 回滚到指定历史版本
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [versionId]
+              properties:
+                versionId:
+                  type: string
+                  description: Snowflake 以字符串传输
+      responses:
+        '200':
+          description: 回滚成功,返回更新后的节点
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FileNodeDTO'
+        '409':
+          description: 内容已被修改(业务码 3005)
+
+  /api/v1/files/binary:
+    put:
+      tags: [Files, Preview]
+      summary: 覆盖保存自研文档二进制内容(.swd/.sxl/.spt)
+      description: |
+        body 为原始字节(非 multipart)。乐观锁基准优先取 `If-Match`,其次 query `baseUpdatedAt`;
+        缺基准返回 400 + 4006,基准过期返回 409 + 3005。
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+        - name: baseUpdatedAt
+          in: query
+          required: false
+          schema:
+            type: string
+          description: RFC3339(可带亚秒);与 If-Match 二选一
+        - name: If-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: 保存成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FileNodeDTO'
+        '400':
+          description: 缺乐观锁基准(业务码 4006)
+        '409':
+          description: 内容已被他人修改(业务码 3005),`data` 含当前 updatedAt
+
+  /api/v1/files/collab-session:
+    post:
+      tags: [Files]
+      summary: 签发 office 协作会话票据
+      description: |
+        校验链:登录 → office 已配置 → 文件存在 → 自研文档格式 → 读权限。
+        角色由写权限决定(editor/viewer),`viewer` 不占编辑席位。
+        未配置 `office.base_url` 时返回 503 + 5021。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          ticket:
+                            type: string
+                          wsUrl:
+                            type: string
+                            description: 已带 `/collab` 前缀,前端拼 `<wsUrl>/<room>`
+                          role:
+                            type: string
+                            enum: [editor, viewer]
+                          maxEditors:
+                            type: integer
+                          expiresIn:
+                            type: integer
+                            description: 票据有效期(秒)
+        '503':
+          description: 协作服务未配置(业务码 5021)
+
+  /api/v1/trash/empty:
+    post:
+      tags: [Trash]
+      summary: 清空回收站(跳过非本人属主的条目)
+      responses:
+        '200':
+          description: 成功,`data` 含实际清理条数
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          count:
+                            type: integer
+                            description: 命中条数
+                          purged:
+                            type: integer
+                            description: 实际清除条数
+                          failed:
+                            type: integer
+                            description: 清除失败条数
+                          skipped:
+                            type: integer
+                            description: 跳过条数(无存储对象等)
+
+  /api/v1/me/team-spaces:
+    get:
+      tags: [Files]
+      summary: 我加入的团队空间
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                            description:
+                              type: string
+                            icon:
+                              type: string
+                              maxLength: 64
+                              description: 图标短名；空串 = 客户端回退默认图标
+                            rootPath:
+                              type: string
+                            myPerm:
+                              type: integer
+                              description: 当前用户在该空间根目录上的权限位掩码
+
+  /api/v1/user/apps:
+    get:
+      tags: [UserApp]
+      summary: 我的应用列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/UserAppDTO'
+    post:
+      tags: [UserApp]
+      summary: 添加应用
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserAppReq'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserAppDTO'
+
+  /api/v1/user/apps/order:
+    put:
+      tags: [UserApp]
+      summary: 调整应用排序
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/user/apps/{id}:
+    patch:
+      tags: [UserApp]
+      summary: 修改应用
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserAppReq'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    delete:
+      tags: [UserApp]
+      summary: 删除应用
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/internal/office/snapshot:
+    get:
+      tags: [Files]
+      summary: 读取房间快照(office → 主后端)
+      description: |
+        内部端点:不挂用户认证,由 `X-Office-Secret` 常量时间比较鉴权,且只接受回环/私网来源。
+        快照带内容指纹(sha256,缺省回退 updated_at),文件内容一变即失效。
+      security:
+        - OfficeSecret: []
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+      responses:
+        '200':
+          description: 成功(无快照时返回空)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '401':
+          description: secret 不匹配(业务码 5022)
+    put:
+      tags: [Files]
+      summary: 回写房间快照(office → 主后端)
+      security:
+        - OfficeSecret: []
+      parameters:
+        - $ref: '#/components/parameters/PathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 快照载荷(含指纹)
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '401':
+          description: secret 不匹配(业务码 5022)
+
+  # ---- admin: 用户 ----
+  /api/v1/admin/users/{id}/restore:
+    post:
+      tags: [Admin]
+      summary: 恢复已冻结(软删)账号
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/users/{id}/unlock:
+    post:
+      tags: [Admin]
+      summary: 解除登录失败锁定(恶意锁定的补救通道)
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 成功(会写安全日志)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  # ---- admin: 用户组 ----
+  /api/v1/admin/groups/{id}:
+    delete:
+      tags: [Admin]
+      summary: 删除用户组
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/groups/{id}/members:
+    get:
+      tags: [Admin]
+      summary: 组成员列表
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    post:
+      tags: [Admin]
+      summary: 添加成员
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/groups/{id}/members/{userId}:
+    delete:
+      tags: [Admin]
+      summary: 移除成员
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  # ---- admin: 运维 ----
+  /api/v1/admin/runtime:
+    get:
+      tags: [Admin]
+      summary: Go 运行时性能信息(内存/GC/协程)
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/security-logs:
+    get:
+      tags: [Admin]
+      summary: 安全审计日志(保留 90 天,计数上限 50000)
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: userName
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: 纯日期按 UTC 日解释
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: 自动含当天
+      responses:
+        '200':
+          description: 成功;`data.totalCapped=true` 表示 total 是下界(50000+)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '400':
+          description: 非法筛选值(不静默忽略)
+
+  /api/v1/admin/system/cleanup:
+    post:
+      tags: [Admin]
+      summary: 手动触发一轮清理(清理任务)
+      description: 互斥 + 时间预算 + 审计;已有任务在跑时返回 409 + 1014。
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '409':
+          description: 清理进行中(业务码 1014)
+        '501':
+          description: 维护能力未装配(业务码 5010)
+
+  # ---- admin: 认证提供商 ----
+  /api/v1/admin/auth-providers:
+    get:
+      tags: [Admin]
+      summary: 认证提供商列表(敏感字段掩码)
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    post:
+      tags: [Admin]
+      summary: 新建认证提供商
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type:
+                  type: string
+                  enum: [email, sms, oauth]
+                name:
+                  type: string
+                enabled:
+                  type: boolean
+                config:
+                  type: object
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/auth-providers/db:
+    get:
+      tags: [Admin]
+      summary: 直接读库的认证提供商列表(绕过缓存,排障用)
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/auth-providers/{id}:
+    patch:
+      tags: [Admin]
+      summary: 修改认证提供商
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                enabled:
+                  type: boolean
+                config:
+                  type: object
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    delete:
+      tags: [Admin]
+      summary: 删除认证提供商
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/auth-providers/{id}/test:
+    post:
+      tags: [Admin]
+      summary: 连通性测试
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 成功(测试失败以业务码体现)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  # ---- admin: 邮件通知 ----
+  /api/v1/admin/notification/config:
+    get:
+      tags: [Admin]
+      summary: 读取邮件通知配置(密码字段掩码)
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    patch:
+      tags: [Admin]
+      summary: 修改邮件通知配置
+      description: |
+        密码字段回传 `********` 表示"不修改";SMTP 密码环境变量
+        `SCLOUD_NOTIFICATION_SMTP_PASSWORD` 与 `SCLOUD_SMTP_PASSWORD` 都生效。
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                host:
+                  type: string
+                port:
+                  type: integer
+                username:
+                  type: string
+                password:
+                  type: string
+                from:
+                  type: string
+                ssl:
+                  type: boolean
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/notification/test:
+    post:
+      tags: [Admin]
+      summary: 发送测试邮件
+      x-required-role: admin
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to:
+                  type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  # ---- admin: daemon 代理(scanner / stats / indexer) ----
+  # 上游非 2xx → 502 + 归因(401 认证失败 / 403 仅同机 / 404 版本不一致);
+  # 状态查询保持 code=0 + data.online=false,触发类返回非 0 业务码。
+  /api/v1/admin/scanner/status:
+    get:
+      tags: [Admin]
+      summary: 扫描器状态(各扫描器 lastRun/耗时/成败)
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '502':
+          description: 上游不可用(见归因)
+  /api/v1/admin/scanner/trigger:
+    post:
+      tags: [Admin]
+      summary: 触发一轮扫描(全部扫描器)
+      x-required-role: admin
+      responses:
+        '200':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '503':
+          description: 未配置扫描器地址
+  /api/v1/admin/scanner/trigger/{name}:
+    post:
+      tags: [Admin]
+      summary: 触发单个扫描器
+      x-required-role: admin
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [recycle, version, orphan, consistency, blob_gc, dedup]
+      responses:
+        '200':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '400':
+          description: 不在白名单内
+  /api/v1/admin/scanner/config:
+    get:
+      tags: [Admin]
+      summary: 读取扫描器配置
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    post:
+      tags: [Admin]
+      summary: 热更扫描器配置(键名带 SCANNER_ 前缀)
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                SCANNER_INTERVAL:
+                  type: string
+                SCANNER_RECYCLE_EXPIRE_DAYS:
+                  type: integer
+                SCANNER_VERSION_MAX_PER_NODE:
+                  type: integer
+                SCANNER_VERSION_TTL_HOURS:
+                  type: integer
+                SCANNER_BATCH_SIZE:
+                  type: integer
+                SCANNER_DRY_RUN:
+                  type: boolean
+                SCANNER_QUARANTINE_RETENTION_DAYS:
+                  type: integer
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+  /api/v1/admin/stats-daemon/status:
+    get:
+      tags: [Admin]
+      summary: 统计守护进程状态
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+  /api/v1/admin/stats-daemon/trigger:
+    post:
+      tags: [Admin]
+      summary: 触发一轮统计收集
+      x-required-role: admin
+      responses:
+        '200':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+  /api/v1/admin/stats-daemon/trigger/{name}:
+    post:
+      tags: [Admin]
+      summary: 触发单个收集器
+      x-required-role: admin
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [user, storage, system, filetype, trend]
+      responses:
+        '200':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+  /api/v1/admin/stats-daemon/config:
+    get:
+      tags: [Admin]
+      summary: 读取统计守护进程配置
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+    post:
+      tags: [Admin]
+      summary: 热更统计守护进程配置
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+  /api/v1/admin/indexer/status:
+    get:
+      tags: [Admin]
+      summary: 索引进程状态
+      x-required-role: admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+  /api/v1/admin/indexer/reindex:
+    post:
+      tags: [Admin]
+      summary: 触发全量重建索引(异步,1h 超时)
+      x-required-role: admin
+      responses:
+        '200':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '409':
+          description: 已有重建在跑
+  /api/v1/admin/indexer/search:
+    post:
+      tags: [Admin]
+      summary: 管理员全库检索(代理 indexer)
+      description: 未配置 daemon token 时 indexer 拒绝 `ownerId<=0` 的全库检索。
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [q]
+              properties:
+                q:
+                  type: string
+                ownerId:
+                  type: integer
+                  format: int64
+                pageSize:
+                  type: integer
+                  default: 20
+                  maximum: 200
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+
+  /api/v1/admin/stats/status:
+    get:
+      tags: [Admin]
+      summary: 统计器运行状态
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResult'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StatsResultDTO'

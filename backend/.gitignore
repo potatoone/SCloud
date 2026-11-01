@@ -1,0 +1,54 @@
+# SCloud 后端（Go）
+#
+# 注意：这里的目录/文件名模式**一律带前导斜杠**，锚定到 backend/ 根。
+# 不加斜杠会匹配任意层级的同名条目 —— 例如 `scloud` 会吞掉源码目录
+# cmd/scloud/（主进程入口），`bin/` 会吞掉将来任何名为 bin 的源码目录。
+# 实测 cmd/scloud/main.go 一度因此未入库。
+
+# ---- 环境变量与本机配置 ----
+.env
+.env.*
+!.env.example
+config.local.yaml
+*.local.yaml
+*.local.yml
+
+# ---- 数据库 / Redis 持久化数据 ----
+/db/
+/db/scloud.db
+/db/scloud.db-shm
+/db/scloud.db-wal
+/db/redis/
+
+# ---- 运行数据（存储后端本地目录：blobs / 缩略图 / 上传分片）----
+/data/
+/tmp*/
+/bin/
+
+# ---- 构建产物与测试产物 ----
+/scloud
+scloud.exe
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.out
+coverage.html
+coverage.txt
+
+# ---- 运行日志（*.err 是 Go 侧的 stderr 重定向文件）----
+*.log
+*.err
+
+# ---- 一次性重构/验证脚本与备份（下划线前缀 = 临时，绝不入库）----
+# 例如拆 auth_service 时用的 _split_auth.mjs / _verify_split.mjs，
+# 以及拆分前的 _auth_service_original.bak.txt。正式的验证脚本在 scripts/。
+/_*.mjs
+/_*.ps1
+/_*.py
+/_*.txt
+/_*.log
+_*.bak
+_*.bak.txt

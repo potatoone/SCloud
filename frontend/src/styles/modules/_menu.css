@@ -1,0 +1,1224 @@
+/* ============================================================
+ * 全局 Toast — 圆球向下滑出 → 扩展为长胶囊（左侧嵌圆球图标）
+ * ============================================================ */
+.scloud-toast {
+  position: fixed;
+  /* 默认（状态栏在顶部）：top 在状态栏下方，避开覆盖 */
+  top: calc(var(--scloud-top-bar-height) + var(--scloud-space-2));
+  left: 50%;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  border-radius: 18px;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--md-sys-elevation-level3);
+  /* 初始态：只有圆球大小，偏移到屏幕上方外 */
+  width: 36px;
+  max-width: 90vw;
+  padding: 3px;
+  overflow: hidden;
+  transform: translate(-50%, -50px);
+  opacity: 0;
+  /* 统一缓动 + 时长，所有属性同节奏 */
+  transition: all 0.42s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* 状态栏在底部/左侧/右侧时：不占顶部空间，toast 提高到屏幕顶部 */
+:root[data-topbar-pos="bottom"] .scloud-toast,
+:root[data-topbar-pos="left"] .scloud-toast,
+:root[data-topbar-pos="right"] .scloud-toast {
+  top: var(--scloud-space-6);
+}
+
+/* 第一阶段：球滑出到位（width/padding 不变） */
+.scloud-toast.scloud-toast-visible {
+  transform: translate(-50%, 0);
+  opacity: 1;
+}
+
+/* 第二阶段：从球位置向右扩展为胶囊（用固定宽度代替 max-content 确保平滑动画） */
+.scloud-toast.scloud-toast-expanded {
+  width: 320px;
+  padding: 3px 16px 3px 3px;
+}
+
+/* 收缩退场：先缩回球态（文字收起），再向上飞走 */
+.scloud-toast.scloud-toast-collapsing {
+  width: 36px;
+  padding: 3px;
+  /* transform/opacity 保持展开态值，不变 */
+  transition: width 0.42s cubic-bezier(0.25, 1, 0.5, 1), padding 0.42s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* 第二步：向上飞走 + 淡出 */
+.scloud-toast.scloud-toast-collapsing.scloud-toast-flying {
+  transform: translate(-50%, -50px);
+  opacity: 0;
+  transition: transform 0.42s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease 0.08s;
+}
+
+/* 左侧圆球图标容器 */
+.scloud-toast-ball {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--md-sys-color-primary);
+}
+
+.scloud-toast-icon {
+  font-size: 14px;
+  color: var(--md-sys-color-on-primary);
+}
+
+/* 消息文字 — 初始隐藏，扩展时淡入，收缩时淡出 */
+.scloud-toast-msg {
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: var(--scloud-text-sm);
+  margin-left: 8px;
+  opacity: 0;
+  transition: opacity 0.32s ease 0.12s;
+}
+
+.scloud-toast.scloud-toast-expanded .scloud-toast-msg {
+  opacity: 1;
+}
+
+/* type 变体 — 圆球背景色 */
+.scloud-toast-success .scloud-toast-ball {
+  background: var(--md-sys-color-primary);
+}
+.scloud-toast-error .scloud-toast-ball,
+.scloud-toast-warning .scloud-toast-ball {
+  background: var(--md-sys-color-error);
+}
+.scloud-toast-error .scloud-toast-icon,
+.scloud-toast-warning .scloud-toast-icon {
+  color: var(--md-sys-color-on-error);
+}
+
+/* ============================================================
+ * 通用列表项 (md-list-item) 对齐与间距
+ * ============================================================ */
+md-list-item [slot="start"] {
+  margin-inline-end: var(--scloud-space-3);
+}
+
+/* ============================================================
+ * 右键菜单 — 紧凑资源管理器风格
+ * 30px 行高 / 15px 图标 / 分级浮层阴影，与工具栏同一节奏
+ * ============================================================ */
+
+/* ---- 菜单根容器 ---- */
+.ctx-menu {
+  position: fixed;
+  z-index: 10000;
+  min-width: 196px;
+  max-width: 320px;
+  padding: 4px;
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent);
+  border-radius: var(--scloud-radius-lg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 2px 10px rgba(0, 0, 0, 0.07);
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-sm);
+  user-select: none;
+  outline: none;
+  will-change: transform, opacity;
+}
+
+/* 装载自定义内容的浮层（如日期选择器）：容器不承担菜单语义，
+   去掉菜单专属的宽度下限，内边距交给注入的内容自己控制。
+   注意 _misc.css 的窄屏媒体查询会给 .ctx-menu 压上 min-width:160px /
+   max-width:280px，特异性与这里相同但源码顺序在后，故窄屏下仍生效 ——
+   160px 下限与 280px 上限对日期选择器（约 264px）都不造成问题。 */
+.ctx-menu--custom {
+  min-width: 0;
+  padding: 0;
+}
+
+/* ---- 入场动画 ---- */
+.ctx-menu-entering {
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+.ctx-menu-visible {
+  animation: ctx-menu-in 150ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+@keyframes ctx-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ---- 退场动画 ---- */
+.ctx-menu-exiting {
+  animation: ctx-menu-out 100ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes ctx-menu-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* ---- 菜单项容器 ---- */
+.ctx-menu .ctx-menu-items {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- 菜单项 ---- */
+.ctx-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px;
+  height: 32px;
+  cursor: default;
+  border-radius: var(--scloud-radius-md);
+  color: var(--md-sys-color-on-surface);
+  position: relative;
+  white-space: nowrap;
+  transition: background-color 60ms ease;
+}
+
+/* Win11 中性悬浮 — 不着色 */
+.ctx-menu-item:hover:not(.disabled):not(.focused) {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+}
+
+.ctx-menu-item.focused {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
+}
+
+.ctx-menu-item.disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+/* 危险项（删除等） */
+.ctx-menu-item.danger {
+  color: var(--md-sys-color-error);
+}
+
+.ctx-menu-item.danger .ctx-menu-icon {
+  color: var(--md-sys-color-error);
+}
+
+.ctx-menu-item.danger:hover:not(.disabled),
+.ctx-menu-item.danger.focused {
+  background-color: color-mix(in srgb, var(--md-sys-color-error) 9%, transparent);
+}
+
+.ctx-menu-item:active:not(.disabled) {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 14%, transparent);
+}
+
+/* ---- 左侧区域：图标 + 文本 + 复选 ---- */
+.ctx-menu-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 图标 */
+.ctx-menu-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.ctx-menu-icon .scloud-icon {
+  font-size: 13px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* checkbox 勾选标记 */
+.ctx-menu-check {
+  display: flex;
+  align-items: center;
+  margin-right: -4px;
+}
+
+.ctx-menu-check .scloud-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* 菜单文本 */
+.ctx-menu-label {
+  font-size: var(--scloud-text-sm);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- 右侧区域：快捷键 + 箭头 ---- */
+.ctx-menu-right {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* 快捷键 / 当前项标记 */
+.ctx-menu-shortcut {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  padding: 0 var(--scloud-space-1);
+}
+/* 标记图标（当前项的对勾）：.scloud-icon 默认 24px，收到与菜单文本同尺度 */
+.ctx-menu-shortcut > .scloud-icon {
+  font-size: 16px;
+}
+
+/* 子菜单箭头 */
+.ctx-menu-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-left: var(--scloud-space-1);
+  transition: transform 150ms ease;
+}
+
+.ctx-menu-arrow .scloud-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ctx-menu-submenu-parent:hover .ctx-menu-arrow {
+  transform: translateX(1px);
+}
+
+/* ---- 分隔线 ---- */
+.ctx-menu-separator {
+  height: 1px;
+  margin: 4px 10px;
+  background-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent);
+}
+
+/* ---- 分组标签 ---- */
+.ctx-menu-group-label {
+  padding: var(--scloud-space-2) 10px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
+}
+
+/* ============================================================
+ * 属性对话框 — 紧凑资源管理器风格
+ * ============================================================ */
+
+/* ---- 遮罩层 ---- */
+.props-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  background: var(--scloud-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 180ms ease, visibility 180ms ease;
+}
+
+.props-dialog-overlay.visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ---- 对话框主体 ---- */
+.props-dialog {
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 64px);
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  border-radius: var(--scloud-radius-xl);
+  box-shadow: var(--scloud-shadow-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: scale(0.96) translateY(8px);
+  opacity: 0;
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease;
+}
+
+.props-dialog.visible {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+}
+
+/* ---- 标题栏 ---- */
+.props-dialog-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  flex-shrink: 0;
+}
+
+.props-dialog-titlebar span {
+  flex: 1;
+  font-size: var(--scloud-text-md);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.props-dialog-titlebar .scloud-icon {
+  font-size: 15px;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+/* ---- 内容区 ---- */
+.props-dialog-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px 16px;
+}
+
+/* ---- 文件头信息 + 图标 ---- */
+.props-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  margin-bottom: 12px;
+}
+
+.props-multi-header {
+  border-bottom: none;
+  margin-bottom: 10px;
+}
+
+.props-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  background: var(--md-sys-color-surface-container-high);
+  border-radius: var(--scloud-radius-lg);
+}
+
+.props-header-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.props-header-name-row {
+  width: 100%;
+}
+
+.props-header-type {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 多选标题 */
+.props-multi-title {
+  font-size: var(--scloud-text-md);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ---- 属性表 — 标签列 + 值列，行间细分隔线 ---- */
+.props-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.props-prop-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 7px 0;
+  gap: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 22%, transparent);
+}
+
+.props-prop-row:last-child {
+  border-bottom: none;
+}
+
+.props-prop-key {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+  min-width: 88px;
+}
+
+.props-prop-value {
+  font-size: var(--scloud-text-sm);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  text-align: right;
+  word-break: break-all;
+}
+
+.props-prop-value.mono {
+  font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', Consolas, monospace;
+  font-size: var(--scloud-text-xs);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+/* ---- 文件列表区 ---- */
+.props-list-section {
+  margin-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  padding-top: 10px;
+}
+
+.props-section-title {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-bottom: 6px;
+}
+
+.props-file-list {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  border-radius: var(--scloud-radius-md);
+}
+
+.props-file-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--scloud-text-sm);
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 22%, transparent);
+}
+
+.props-file-item:last-child {
+  border-bottom: none;
+}
+
+.props-file-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--md-sys-color-on-surface);
+}
+
+.props-file-size {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.props-more-hint {
+  padding: 6px 10px;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+/* ---- 底部操作栏 ---- */
+.props-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  flex-shrink: 0;
+}
+
+/* ============================================================
+ * 权限管理对话框 — 群晖风格的授权表格
+ *
+ * 结构：文件信息头 → 已授权（主体 | 可点选权限标签 | 撤销）→ 添加授权。
+ * 复用 .props-dialog 骨架；表格沿用管理后台「单一表面 + 行间细线 + 列头」
+ * 的范式；颜色 / 圆角 / 字号全部取自设计令牌。
+ *
+ * 注意：本节里 .perm-hint* / .perm-type-* / .perm-search-item 由共享面板
+ *（components/share/share-panel.ts）共用，保持原有形态，只做不改变
+ * 布局契约的补充。
+ * ============================================================ */
+
+.perm-dialog {
+  width: 640px;
+}
+
+/* ---- 文件信息头 ---- */
+.perm-head {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding-bottom: var(--scloud-space-3);
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+}
+
+.perm-head-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  background: var(--md-sys-color-surface-container-high);
+  border-radius: var(--scloud-radius-lg);
+}
+
+.perm-head-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.perm-head-name {
+  font-size: var(--scloud-text-md);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.perm-head-path {
+  font-size: var(--scloud-text-xs);
+  font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', Consolas, monospace;
+  color: var(--md-sys-color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 我的有效权限：标签摘要 */
+.perm-head-effective {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  margin-top: 2px;
+}
+
+.perm-head-effective-label {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  margin-right: 2px;
+}
+
+/* ---- 只读小标签（权限摘要 / 主体类型） ---- */
+.perm-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--scloud-radius-sm);
+  background: var(--md-sys-color-surface-container-high);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.perm-tag.is-on {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+.perm-tag.is-unknown {
+  background: color-mix(in srgb, var(--md-sys-color-error) 14%, transparent);
+  color: var(--md-sys-color-error);
+  font-weight: 600;
+}
+
+/* ---- 提示文本（共享面板也在用，保持既有形态） ---- */
+.perm-hint {
+  padding: 6px 0;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.5;
+}
+
+.perm-hint-error {
+  color: var(--md-sys-color-error);
+}
+
+/* ---- 区块 ---- */
+.perm-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-2);
+  margin-top: var(--scloud-space-4);
+}
+
+.perm-block-head {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+}
+
+.perm-block-title {
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+.perm-block-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface-container-high);
+  font-size: 10px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 授权表格：单一表面 + 行间细线，列头与数据行共用同一列模板 ---- */
+.perm-table {
+  --perm-cols: minmax(0, 208px) minmax(0, 1fr) 26px;
+
+  display: flex;
+  flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent);
+  border-radius: var(--scloud-radius-lg);
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 65%, transparent);
+  overflow: hidden;
+}
+
+.perm-colhead,
+.perm-row {
+  display: grid;
+  grid-template-columns: var(--perm-cols);
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding-left: var(--scloud-space-3);
+  padding-right: var(--scloud-space-3);
+}
+
+.perm-colhead {
+  height: 28px;
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 55%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  user-select: none;
+}
+
+.perm-row {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 22%, transparent);
+  transition: background-color 0.12s ease;
+}
+
+.perm-row:last-child {
+  border-bottom: none;
+}
+
+.perm-row:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 5%, transparent);
+}
+
+/* 主体单元格 */
+.perm-row-subject {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.perm-row-icon {
+  font-size: 15px;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.perm-row-name {
+  min-width: 0;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.perm-row-stale {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--md-sys-color-error);
+}
+
+/* 权限单元格：可点选标签组 */
+.perm-row-perms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  min-width: 0;
+}
+
+/* 权限标签（可点选）：点亮 = 已授予，点击立即提交 */
+.perm-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 60%, transparent);
+  border-radius: var(--scloud-radius-sm);
+  background: none;
+  font-family: inherit;
+  font-size: var(--scloud-text-xs);
+  line-height: 1;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.perm-chip:hover {
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 45%, transparent);
+  color: var(--md-sys-color-on-surface);
+}
+
+.perm-chip:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 1px;
+}
+
+.perm-chip.is-on {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 13%, transparent);
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+.perm-chip.is-on:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 19%, transparent);
+}
+
+/* 撤销按钮：默认低调，行 hover / 聚焦时提到前景 */
+.perm-row-remove {
+  justify-self: end;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.55;
+  transition: opacity 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+.perm-row:hover .perm-row-remove,
+.perm-row-remove:focus-visible {
+  opacity: 1;
+}
+
+/* 需压过 _layout.css 的 .x-icon-btn:hover（同特异性、源码在更后） */
+.perm-row .perm-row-remove:hover {
+  color: var(--md-sys-color-error);
+  background: color-mix(in srgb, var(--md-sys-color-error) 10%, transparent);
+}
+
+/* ---- 空状态 ---- */
+.perm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  padding: var(--scloud-space-5) var(--scloud-space-3);
+  border: 1px dashed color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent);
+  border-radius: var(--scloud-radius-lg);
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+.perm-empty .scloud-icon {
+  font-size: var(--scloud-icon-xl);
+  opacity: 0.6;
+}
+
+/* ---- 主体类型切换（共享面板也在用，保持既有形态） ---- */
+.perm-type-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 8px;
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.perm-type-btn {
+  padding: 3px 12px;
+  border: none;
+  border-radius: calc(var(--scloud-radius-md) - 2px);
+  background: none;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.perm-type-btn:hover {
+  color: var(--md-sys-color-on-surface);
+}
+
+.perm-type-btn.is-active {
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+/* 弹窗内：纵向间距交给 .perm-block 的 gap，不叠加面板的 margin-bottom */
+.perm-block .perm-type-toggle {
+  margin-bottom: 0;
+  align-self: flex-start;
+}
+
+/* ---- 添加授权：入口按钮 + 浮层选择面板 ---- */
+.perm-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 60%, transparent);
+  border-radius: var(--scloud-radius-md);
+  background: none;
+  font-family: inherit;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-primary);
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.perm-add-btn .scloud-icon {
+  font-size: 15px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.perm-add-btn:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 40%, transparent);
+}
+
+.perm-add-btn.is-open {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 45%, transparent);
+}
+
+.perm-add-btn:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 1px;
+}
+
+/*
+ * 浮层选择面板：挂在 overlay 内（trapFocus 容器子树）、fixed 定位不参与弹窗布局。
+ * z-index 高于同层的 .props-dialog；下方空间不足时由 JS 翻到按钮上方。
+ */
+.perm-picker-panel {
+  position: fixed;
+  z-index: 10002;
+  width: 336px;
+  max-width: calc(100vw - 16px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-2);
+  padding: var(--scloud-space-3);
+  background: var(--md-sys-color-surface-container-high);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent);
+  border-radius: var(--scloud-radius-lg);
+  box-shadow: var(--scloud-shadow-lg);
+  animation: perm-picker-in 0.14s ease-out;
+}
+
+@keyframes perm-picker-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 提交中：整面板不可再点（避免对同一主体重复授权） */
+.perm-picker-panel.is-busy {
+  pointer-events: none;
+  opacity: 0.75;
+}
+
+/* 面板内 tab：纵向间距交给面板的 gap，不叠加 .perm-type-toggle 自带的 margin */
+.perm-picker-panel .perm-type-toggle {
+  margin-bottom: 0;
+  align-self: flex-start;
+}
+
+/* ---- 主体选择区 ---- */
+.perm-picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-2);
+}
+
+/* 自绘搜索框：图标 + 原生 input（与系统表单同一套 token） */
+.perm-input {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 60%, transparent);
+  border-radius: var(--scloud-radius-md);
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 65%, transparent);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.perm-input:focus-within {
+  border-color: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 1px var(--md-sys-color-primary);
+}
+
+.perm-input .scloud-icon {
+  font-size: 14px;
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.perm-input-el {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: none;
+  font-family: inherit;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+}
+
+.perm-input-el::placeholder {
+  color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 75%, transparent);
+}
+
+/* 选择结果列表（共享面板也在用 .perm-search-item，保持既有形态） */
+.perm-search-results {
+  display: flex;
+  flex-direction: column;
+  max-height: 168px;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  border-radius: var(--scloud-radius-md);
+}
+
+.perm-search-item {
+  padding: 6px 10px;
+  border: none;
+  background: none;
+  text-align: left;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.perm-search-item:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.perm-search-item.is-picked {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+/* 面板底部提示：与选择区之间用细线分隔 */
+.perm-hint-panel {
+  padding: var(--scloud-space-2) 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 30%, transparent);
+}
+
+/* ============================================================
+ * Win11 命令按钮行 — 剪切/复制/粘贴/重命名 等无文字图标钮
+ * ============================================================ */
+.ctx-menu-command-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 1px;
+  margin-bottom: 2px;
+}
+
+.ctx-menu-cmd {
+  width: 34px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: var(--scloud-radius-md);
+  color: var(--md-sys-color-on-surface);
+  cursor: default;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: background-color 60ms ease;
+}
+
+/* 图标锁在固定格内，防止字体字形溢出按钮 */
+.ctx-menu-cmd .scloud-icon {
+  font-size: 13px;
+  line-height: 1;
+  width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ctx-menu-cmd:hover:not(.disabled) {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+}
+
+.ctx-menu-cmd:active:not(.disabled) {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+}
+
+.ctx-menu-cmd.danger {
+  color: var(--md-sys-color-error);
+}
+
+.ctx-menu-cmd.danger:hover:not(.disabled) {
+  background-color: color-mix(in srgb, var(--md-sys-color-error) 9%, transparent);
+}
+
+.ctx-menu-cmd.disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+/* 带文字的按钮行（图标 + 文字，用于含义需要明示的操作组） */
+.ctx-menu-command-row.labeled {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 6px;
+  margin-bottom: 4px;
+}
+.ctx-menu-cmd.labeled {
+  width: auto;
+  height: 28px;
+  padding: 0 9px;
+  gap: 5px;
+  border-radius: 4px;
+}
+.ctx-menu-cmd-label {
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* 纯文字按钮行（同类操作横向排成一行） */
+.ctx-menu-command-row.text {
+  gap: 4px;
+  padding: 2px 8px 4px;
+}
+.ctx-menu-cmd.text {
+  width: auto;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 4px;
+  background: var(--md-sys-color-surface-container-lowest);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.ctx-menu-cmd.text:hover:not(.disabled) {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+}
+
+/* 按钮内嵌数字（[插入 1 行]）：看起来就是按钮文字的一部分，点一下直接改 */
+.ctx-menu-cmd-num {
+  /* 容纳最多 4 位数字（插入行/列、设置行高/列宽共用，输入上限都是 4 位） */
+  width: 4.5ch;
+  min-width: 34px;
+  /* 与两侧文字留一点间距，数字底色块不贴字 */
+  margin: 0 3px;
+  padding: 1px 3px;
+  border: none;
+  border-radius: 3px;
+  /* 浅色底区分出数字（数字文字本身沿用正文样式） */
+  background: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  outline: none;
+}
+.ctx-menu-cmd-num:focus {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 26%, transparent);
+}

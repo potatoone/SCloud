@@ -1,0 +1,33 @@
+/* ============================================================
+ * 全局自定义 tooltip（接管原生 title，逻辑见 lib/tooltip.ts）
+ * MD3 惯例：inverse-surface 底 + inverse-on-surface 字，明暗主题自动适配
+ * ============================================================ */
+
+.scloud-tooltip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 10002;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  font-size: var(--scloud-text-sm);
+  line-height: 1.4;
+  box-shadow: var(--scloud-shadow-md);
+  white-space: pre-line; /* title 中的 \n 渲染为换行 */
+  word-break: break-word;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0s 0.12s;
+}
+
+.scloud-tooltip.scloud-tooltip--visible {
+  visibility: visible;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0s;
+}

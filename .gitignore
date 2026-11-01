@@ -1,0 +1,149 @@
+# ============================================================================
+# SCloud 根忽略规则
+#
+# 原则：凡「能由代码重新生成」或「含本机路径 / 密钥 / 运行数据」的一律不入库。
+# 子另有 backend/.gitignore、frontend/.gitignore、mobile/.gitignore 覆盖各自
+# 技术栈产物；本文件放跨工程的通用规则与本机运行栈。
+#
+# 误伤时的逃生口：确有需要入库的文件用 `git add -f <file>` 强制添加，
+# 并在本文件对应条目下写清原因，不要让下一个人再猜一遍。
+# ============================================================================
+
+# ---- 依赖 ----
+node_modules/
+.pnpm-store/
+.npm/
+.yarn/
+.yarn-integrity
+# 前端统一 pnpm(packageManager 已锁定)；误用 npm 会生成 package-lock.json，
+# 与 pnpm-lock.yaml 并存会造成依赖树歧义，因此不入库。office 用 npm，其锁文件保留。
+frontend/package-lock.json
+
+# ---- 构建产物与各类缓存（Node / Vite / Office 一并覆盖）----
+dist/
+build/
+out/
+.vite/
+.turbo/
+.cache/
+.parcel-cache/
+*.tsbuildinfo
+.eslintcache
+coverage/
+*.lcov
+
+# ---- 环境变量与本机配置（绝不提交；.env.example 是模板，必须留）----
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+**/*.local.yaml
+**/*.local.yml
+!**/*.local.yaml.example
+backend/config.local.yaml
+
+# ---- 后端运行数据（SQLite / Redis 持久化 / 存储 blobs）----
+backend/db/
+backend/data/
+*.rdb
+*.aof
+dump.rdb
+
+# ---- 本地运行栈 ----
+# local-dev/ 是 start.bat 下载内置 Postgres / Redis / Meilisearch 及其数据目录与
+# 日志的地方（数百 MB 二进制 + pgdata），纯本机产物，整目录忽略。
+#
+# 必须带前导斜杠：写成 `local-dev/` 这类不带斜杠的形式会匹配**任意层级**的同名
+# 目录。历史上就因为这个坑，`local/` 规则把 backend/internal/storage/local/
+# （本地存储驱动，真实源码）整包吞掉，该包一度未入库、clone 下来直接编译失败。
+/local-dev/
+# 同理，Redis 目录与压缩包本身也不入库（若改成分发内置 Redis，删掉下面两行）。
+/redis/
+redis*.zip
+
+# ---- 临时排障区 ----
+# _e2e/ 是按轮次做的 e2e 探针脚本 + 截图 + 日志 + 临时 fixtures，一次性的，
+# 正式回归用例在 frontend/tests/e2e/。需要保留某个脚本就 git add -f。
+# 目录名一律带前导斜杠，避免匹配到任意层级的同名目录。
+/_e2e/
+/dumps/
+
+# ---- 本地验证券与审计过程数据（AI 团队产物，绝不入库）----
+# .temp/ 是 start.bat / scripts/start-stack.ps1 的构建产物与运行目录：
+#   .temp/bin/      编译出的 scloud.exe 等二进制（数十 MB）
+#   .temp/logs/     进程日志（含本机路径、管理员账号）
+#   .temp/reports/  验收报告 json / md（含内部缺陷编号与复现细节）
+#   .temp/tests/    一次性探针脚本与其快照
+# 已正式收纳的验证脚本在 scripts/verify/（那才是对外发布的那份）。
+/.temp/
+
+# ---- Playwright / 浏览器工具的页面快照（自动生成，无源码价值）----
+# `playwright-cli` 每开一次页面就在 cwd 下写一个 *.yml 无障碍树快照。
+**/.playwright-cli/
+# 个别截图目录（历史遗留命名，统一按本地产物处理）
+**/.shots/
+
+# ---- 测试产物（Vitest / Playwright）----
+playwright-report/
+test-results/
+blob-report/
+.playwright/
+allure-results/
+# playwright-cli 直接把页面快照写到调用目录（不限于 .playwright-cli/），
+# 形如登录页的 login.yaml、r3-files.yaml。这类文件是 UI 无障碍树，没有源码价值。
+**/login.yaml
+**/r3-*.yaml
+
+# ---- 日志（含 Go 侧 *.err 运行日志）----
+*.log
+*.err
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+_gotest_*.log
+
+# ---- Go 构建与测试产物 ----
+*.test
+*.out
+coverage.out
+coverage.html
+
+# ---- 可执行产物（Go 编译、移动端包、Android 签名）----
+backend/*.exe
+backend/*.dll
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# ---- Python 工具脚本 ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ---- IDE 内部过程数据（AI 团队的审计/会话产物，非工程文件）----
+.codebuddy/
+
+# ---- 内部过程文档（QA 审计报告 / 修复计划 / 作者个人偏好，不对外发布）----
+# 已 git rm --cached 保留本地；如确有对外价值，先整理进 docs/ 再 git add -f
+/AUDIT_REPORT*.md
+/FIX_PLAN*.md
+/rule.md
+
+# ---- IDE 与编辑器 ----
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*~
+
+# ---- 操作系统 ----
+Thumbs.db
+ehthumbs.db
+desktop.ini
+.DS_Store
+$RECYCLE.BIN/

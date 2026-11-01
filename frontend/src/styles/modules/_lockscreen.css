@@ -1,0 +1,2451 @@
+/* 圆体字体 — Quicksand（锁屏数字首选） */
+@font-face {
+  font-family: 'Quicksand';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('../fonts/Quicksand-300.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Quicksand';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/Quicksand-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Quicksand';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/Quicksand-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Quicksand';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/Quicksand-700.woff2') format('woff2');
+}
+
+/* Varela Round（备用圆体） */
+@font-face {
+  font-family: 'Varela Round';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/VarelaRound-Regular.ttf') format('truetype');
+}
+
+/* ============================================================
+ * 锁屏页 — 居中卡片式设计
+ *
+ * 结构（从底到顶）：
+ *   1. 模糊壁纸背景 + 渐变遮罩
+ *   2. 中央毛玻璃大卡片（天气标签 + 时钟 + 用户信息 + 密码输入）
+ *   3. 左下音乐浮岛 / 右下通知浮岛
+ *   4. 左上天气指标浮岛
+ *
+ * 动画：锁图标 → 全屏扩散 → 内容淡入；解锁时全屏收缩回锁图标
+ * ============================================================ */
+
+/* ---------- 页面容器 ---------- */
+.lockscreen-page {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  animation: lockscreen-fade-in 0.3s ease;
+}
+
+body.lockscreen-active .scloud-topbar,
+body.lockscreen-active .scloud-sidebar,
+body.lockscreen-active .app-content {
+  pointer-events: none !important;
+}
+
+@keyframes lockscreen-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ---------- 模糊壁纸背景 ----------
+   模糊强度、饱和度与放大系数与桌面壁纸完全同口径：
+   读同一组 --wp-blur-* 变量（由 wallpaper.ts 的 applyWallpaperBlur 写入），
+   开关为「壁纸模糊」，强度为「壁纸模糊强度」滑杆 */
+.lockscreen-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  filter: var(--wp-blur-filter, blur(0px));
+  transform: scale(var(--wp-blur-scale, 1));
+  transition: transform 0.3s ease, filter 0.3s ease;
+}
+
+.lockscreen-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 40%, rgba(0,0,0,0.06) 0%, transparent 70%),
+    linear-gradient(180deg, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.40) 100%);
+}
+
+/* 夜间模式锁屏壁纸额外压暗 */
+.dark .lockscreen-bg::after {
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 40%, rgba(0,0,0,0.10) 0%, transparent 70%),
+    linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.55) 100%);
+}
+
+/* ---------- 内容层 ---------- */
+.lockscreen-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--scloud-space-8) var(--scloud-space-6) var(--scloud-space-6);
+  box-sizing: border-box;
+  gap: var(--scloud-space-5);
+}
+
+/* 密码错误抖动 */
+.lockscreen-login-shake {
+  animation: lockscreen-shake 0.4s ease;
+}
+
+@keyframes lockscreen-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+
+/* ---------- 天气标签 ---------- */
+.lockscreen-weather-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.12);
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+}
+
+.lockscreen-weather-bar .scloud-icon {
+  font-size: 20px;
+  color: rgba(255,255,255,0.85);
+  flex-shrink: 0;
+}
+
+.lockscreen-weather-bar .ls-weather-temp {
+  font-family: 'Quicksand', ui-rounded, sans-serif;
+  font-size: 18px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.95);
+  font-variant-numeric: tabular-nums;
+}
+
+.lockscreen-weather-bar .ls-weather-cond {
+  font-size: 13px;
+  color: rgba(255,255,255,0.65);
+}
+
+.lockscreen-weather-bar .ls-weather-city {
+  font-size: 13px;
+  color: rgba(255,255,255,0.7);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lockscreen-weather-bar .ls-weather-city .scloud-icon {
+  font-size: 13px;
+}
+
+.lockscreen-weather-bar .ls-weather-divider {
+  width: 1px;
+  height: 14px;
+  background: rgba(255,255,255,0.2);
+  flex-shrink: 0;
+}
+
+/* ---------- 时钟区 ---------- */
+.lockscreen-clock-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  text-align: center;
+}
+
+.lockscreen-time {
+  font-family: 'Quicksand', 'Varela Round', ui-rounded, sans-serif;
+  font-size: clamp(80px, 14vw, 160px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -4px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: 0 4px 32px rgba(0,0,0,0.18);
+  display: flex;
+  align-items: center;
+}
+
+/* 时钟冒号呼吸闪烁 */
+.lockscreen-colon {
+  display: inline-block;
+  animation: lockscreen-colon-blink 2s ease-in-out infinite;
+  margin: 0 2px;
+}
+
+@keyframes lockscreen-colon-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.lockscreen-date {
+  font-size: clamp(13px, 1.5vw, 16px);
+  color: rgba(255,255,255,0.75);
+  font-weight: 400;
+  letter-spacing: 1px;
+}
+
+.lockscreen-brand {
+  font-size: 11px;
+  color: rgba(255,255,255,0.3);
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+/* ---------- 通知计数徽章（替代固定品牌名） ---------- */
+.lockscreen-notify-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.15);
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  font-size: 12px;
+  color: rgba(255,255,255,0.65);
+  margin-top: 6px;
+}
+
+.lockscreen-notify-badge .scloud-icon {
+  font-size: 14px;
+  color: rgba(255,255,255,0.7);
+}
+
+.lockscreen-notify-count {
+  font-weight: 700;
+  color: rgba(255,255,255,0.85);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 模糊关闭模式 */
+.lockscreen-blur-off .lockscreen-notify-badge {
+  background: var(--md-sys-color-surface-container);
+  border-color: var(--md-sys-color-outline-variant);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .lockscreen-notify-badge .scloud-icon {
+  color: var(--md-sys-color-primary);
+}
+
+.lockscreen-blur-off .lockscreen-notify-count {
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ---------- 用户栏切换用户按钮 ---------- */
+.lockscreen-user-bar .ls-user-switch {
+  margin-left: auto;
+  --md-icon-button-state-layer-height: 32px;
+  --md-icon-button-state-layer-width: 32px;
+  --md-icon-button-icon-size: 18px;
+  --md-icon-button-icon-color: rgba(255,255,255,0.6);
+}
+
+.lockscreen-blur-off .lockscreen-user-bar .ls-user-switch {
+  --md-icon-button-icon-color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ---------- 用户信息 ---------- */
+.lockscreen-user-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  margin-top: var(--scloud-space-2);
+}
+
+.lockscreen-user-bar .ls-user-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: rgba(255,255,255,0.15);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  border: 2px solid rgba(255,255,255,0.2);
+}
+
+.lockscreen-user-bar .ls-user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lockscreen-user-bar .ls-user-name {
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.85);
+}
+
+.lockscreen-user-bar .ls-user-role {
+  font-size: 11px;
+  color: rgba(255,255,255,0.5);
+  --md-assist-chip-container-height: 24px;
+  --md-assist-chip-container-shape: 999px;
+  --md-assist-chip-label-text-font: 11px;
+  --md-assist-chip-icon-size: 12px;
+  --md-assist-chip-outline-color: rgba(255,255,255,0.18);
+  --md-assist-chip-container-color: rgba(255,255,255,0.06);
+}
+
+.lockscreen-user-bar .ls-user-role .scloud-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.lockscreen-user-bar .ls-user-role .md-assist-chip__label {
+  color: rgba(255,255,255,0.6);
+}
+
+/* ---------- 底部登录区 ---------- */
+.lockscreen-login {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  width: 100%;
+  max-width: 380px;
+  padding: 8px;
+  border-radius: var(--scloud-radius-2xl);
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 16%, rgba(255, 255, 255, 0.12));
+  border: 1px solid rgba(255,255,255,0.15);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+/* 登录区聚焦时边框高亮 */
+.lockscreen-login:focus-within {
+  border-color: rgba(255,255,255,0.28);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.15), 0 0 0 1px rgba(255,255,255,0.08);
+}
+
+.lockscreen-login md-outlined-text-field {
+  flex: 1;
+  --md-outlined-text-field-container-shape: var(--scloud-radius-xl);
+  --md-outlined-text-field-container-height: 44px;
+  --md-outlined-text-field-container-color: transparent;
+  --md-outlined-text-field-label-text-color: rgba(255,255,255,0.5);
+  --md-outlined-text-field-input-text-color: #fff;
+  --md-outlined-text-field-focus-outline-color: rgba(255,255,255,0.4);
+  --md-outlined-text-field-outline-color: rgba(255,255,255,0.15);
+  --md-outlined-text-field-hover-outline-color: rgba(255,255,255,0.25);
+  --md-outlined-text-field-supporting-text-color: rgba(255,100,100,0.9);
+}
+
+.lockscreen-login md-outlined-text-field .scloud-icon {
+  font-size: 18px;
+  color: rgba(255,255,255,0.5);
+}
+
+.lockscreen-tip {
+  font-size: 11px;
+  color: #ffb4ab;
+  display: block;
+  text-align: center;
+  min-height: 14px;
+}
+
+.lockscreen-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  flex-shrink: 0;
+}
+
+.lockscreen-actions md-filled-button {
+  --md-filled-button-container-height: 44px;
+  --md-filled-button-container-shape: var(--scloud-radius-xl);
+  padding: 0 20px;
+}
+
+.lockscreen-actions md-text-button {
+  --md-text-button-container-height: 44px;
+  --md-text-button-label-text-color: rgba(255,255,255,0.6);
+}
+
+/* 解锁按钮 loading 态 */
+.lockscreen-actions md-filled-button[disabled] {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+/* ---------- 浮岛卡片（音乐/通知/天气） ---------- */
+.lockscreen-island {
+  position: absolute;
+  z-index: 2;
+  border-radius: var(--scloud-radius-xl);
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 18%, rgba(255, 255, 255, 0.08));
+  border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: var(--scloud-shadow-lg);
+  backdrop-filter: blur(20px) saturate(1.35);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+  overflow: hidden;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+/* 浮岛 hover */
+.lockscreen-island:hover {
+  border-color: rgba(255,255,255,0.20);
+  box-shadow: var(--scloud-shadow-xl);
+  transform: translateY(-2px);
+}
+
+/* 浮岛入场逐次淡入 */
+.lockscreen-island-reveal {
+  animation: lockscreen-island-reveal 0.5s cubic-bezier(0.2, 0, 0, 1) forwards;
+  animation-delay: var(--island-delay, 0s);
+  opacity: 0;
+}
+
+@keyframes lockscreen-island-reveal {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* 音乐浮岛 — 左下 */
+.lockscreen-island-music {
+  bottom: var(--scloud-space-6);
+  left: var(--scloud-space-6);
+  width: 280px;
+  padding: var(--scloud-space-3) var(--scloud-space-4);
+}
+
+/* 通知浮岛 — 右下 */
+.lockscreen-island-notify {
+  bottom: var(--scloud-space-6);
+  right: var(--scloud-space-6);
+  width: 300px;
+  max-height: 280px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 音乐浮岛内容 ---------- */
+.ls-music-head {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.55);
+  margin-bottom: var(--scloud-space-2);
+  flex-shrink: 0;
+}
+
+.ls-music-head .scloud-icon {
+  font-size: 16px;
+}
+
+.ls-music-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-2);
+}
+
+.ls-music-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: var(--scloud-space-2) 0;
+  text-align: center;
+}
+
+.ls-music-empty p {
+  font-size: 12px;
+  color: rgba(255,255,255,0.4);
+  margin: 0;
+}
+
+.ls-music-empty .scloud-icon {
+  font-size: 24px;
+  color: rgba(255,255,255,0.3);
+}
+
+.ls-music-info-row {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+}
+
+.ls-music-cover {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--scloud-radius-md);
+  background: rgba(255,255,255,0.10);
+  color: rgba(255,255,255,0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ls-music-cover .scloud-icon {
+  font-size: 18px;
+}
+
+.ls-music-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.ls-music-prog {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+}
+
+.ls-music-time {
+  font-size: 11px;
+  color: rgba(255,255,255,0.45);
+  font-variant-numeric: tabular-nums;
+  min-width: 30px;
+  text-align: center;
+}
+
+.ls-music-ctrls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.ls-music-ctrls md-filled-icon-button {
+  --md-filled-icon-button-container-height: 36px;
+  --md-filled-icon-button-container-width: 36px;
+  --md-filled-icon-button-icon-size: 20px;
+  --md-filled-icon-button-container-shape: 50%;
+}
+
+.ls-music-ctrls md-icon-button {
+  --md-icon-button-state-layer-height: 36px;
+  --md-icon-button-state-layer-width: 36px;
+  --md-icon-button-icon-size: 18px;
+  --md-icon-button-icon-color: rgba(255,255,255,0.7);
+}
+
+/* 字体图标的字号必须跟 Material 的 icon-size 令牌对齐。
+   icon-button 只对 `slot="icon"` 的内容设 width/height（= --md-*-icon-size），
+   而 .scloud-icon 自带 font-size(--scloud-icon-xl=24px)。两者不统一时，
+   字形会比盒子大一圈：在实心圆播放键里表现为三角形偏大、看着不居中。
+   （令牌设在按钮元素上，向下继承，这里读到的就是当前场景生效的值） */
+.ls-music-ctrls md-filled-icon-button .scloud-icon {
+  font-size: var(--md-filled-icon-button-icon-size, 18px);
+}
+
+.ls-music-ctrls md-icon-button .scloud-icon {
+  font-size: var(--md-icon-button-icon-size, 16px);
+}
+
+/* ---------- 「我的空间」环形指示（账号配额用量） ---------- */
+.ls-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ls-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--lsc-track);
+}
+
+.ls-stat-ring {
+  position: relative;
+  flex-shrink: 0;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: conic-gradient(var(--lsc-accent) calc(var(--p, 0) * 1%), var(--lsc-track) 0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 环形下方数值说明 */
+.ls-stat-label {
+  font-size: 10px;
+  color: var(--lsc-text-3);
+  margin-top: 4px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 环形镂空 */
+.ls-stat-ring::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: var(--lsc-hole);
+}
+
+.dark .ls-stat-ring::before {
+  background: var(--lsc-hole);
+}
+
+.ls-stat-ring .scloud-icon {
+  position: relative;
+  z-index: 1;
+  font-size: 20px;
+  color: var(--lsc-text);
+}
+
+/* ---------- 通知浮岛内容 ---------- */
+.ls-notify-head {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  padding: var(--scloud-space-3) var(--scloud-space-4);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.55);
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.ls-notify-head .scloud-icon {
+  font-size: 16px;
+}
+
+.ls-notify-count {
+  margin-left: auto;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+}
+
+.ls-notify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 4px;
+  scrollbar-width: none;
+}
+
+.ls-notify-list::-webkit-scrollbar {
+  width: 3px;
+}
+
+.ls-notify-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ls-notify-list::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.15);
+  border-radius: 2px;
+}
+
+.ls-notify-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255,255,255,0.25);
+}
+
+.ls-notify-list md-list-item {
+  border-radius: var(--scloud-radius-md);
+  --md-list-item-container-shape: var(--scloud-radius-md);
+  --md-list-item-container-color: rgba(255,255,255,0.05);
+  --md-list-item-top-space: 4px;
+  --md-list-item-bottom-space: 4px;
+  --md-list-item-leading-space: var(--scloud-space-2);
+  --md-list-item-trailing-space: var(--scloud-space-2);
+  --md-list-item-label-text-color: rgba(255,255,255,0.9);
+  --md-list-item-supporting-text-color: rgba(255,255,255,0.5);
+}
+
+.ls-notify-icon {
+  font-size: 16px !important;
+  color: rgba(255,255,255,0.6) !important;
+  background: rgba(255,255,255,0.08) !important;
+  border-radius: var(--scloud-radius-sm) !important;
+  padding: 5px !important;
+}
+
+.ls-notify-headline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ls-notify-title {
+  font-weight: 500;
+  font-size: 12px;
+  color: rgba(255,255,255,0.9);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-notify-time {
+  font-size: 10px;
+  color: rgba(255,255,255,0.4);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.ls-notify-body {
+  font-size: 11px;
+  color: rgba(255,255,255,0.5);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- 天气指标浮岛（左上） ---------- */
+.lockscreen-island-weather {
+  top: var(--scloud-space-6);
+  left: var(--scloud-space-6);
+  width: 240px;
+  padding: var(--scloud-space-4);
+}
+
+.ls-weather-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ls-weather-metrics md-assist-chip {
+  --md-assist-chip-container-height: 28px;
+  --md-assist-chip-container-shape: var(--scloud-radius-md);
+  --md-assist-chip-label-text-font: 11px;
+  --md-assist-chip-icon-size: 14px;
+  --md-assist-chip-outline-color: rgba(255,255,255,0.08);
+  --md-assist-chip-container-color: rgba(255,255,255,0.05);
+  min-width: 0;
+  width: 100%;
+}
+
+.ls-weather-metrics .md-assist-chip__label {
+  color: rgba(255,255,255,0.6);
+}
+
+/* 天气指标 chip 内图标 — 覆盖全局 .scloud-icon 默认 24px */
+.ls-weather-metrics .scloud-icon {
+  font-size: 14px;
+}
+
+.ls-metric-text {
+  font-size: 11px;
+  color: rgba(255,255,255,0.55);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-metric-text b {
+  color: rgba(255,255,255,0.85);
+  font-weight: 600;
+}
+
+/* ============================================================
+ * 进入/退出动画
+ * ============================================================ */
+
+/* 内容初始隐藏 */
+.lockscreen-content-hidden {
+  visibility: hidden;
+}
+
+.lockscreen-content-hidden .lockscreen-island {
+  opacity: 0;
+}
+
+/* 内容淡入
+   淡入必须作用在**子元素**上，不能给 .lockscreen-content 本体加 opacity 动画：
+   带 opacity（或 filter/transform/mask）的元素会成为 backdrop root，卡片/浮岛
+   里的 backdrop-filter 就采样不到背后的壁纸（表现为"卡片变实了但没有磨砂"）。 */
+      .lockscreen-content-reveal > * {
+        animation: lockscreen-content-reveal 0.5s cubic-bezier(0.2, 0, 0, 1) both;
+      }
+
+@keyframes lockscreen-content-reveal {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* 卡片退出淡出 */
+.lockscreen-content-leaving {
+  animation: lockscreen-content-leave 0.2s ease forwards !important;
+}
+
+@keyframes lockscreen-content-leave {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+/* ---------- 锁图标 → 卡片扩散变形 ----------
+ *
+ * pointer-events: none 不可省。本层是纯装饰的过渡遮罩，但它 z-index: 10、
+ * 会从 80px 扩散到整张卡片（1100×75vh）并带背景色：没有这一行就会吞掉
+ * 点击。而内容在 950ms 就揭示、本层要等 1.4s 的 animationend 才被移除 ——
+ * 中间约 450ms 内输入框看得见却点不动；若 animationend 因任何原因不触发
+ * （例如系统「减少动效」把动画关掉），它会以 opacity:0 永久留在 DOM 里，
+ * 整个锁屏都点不了。加上它之后，即使残留也只是一层看不见的、不吃事件的层。 */
+.lockscreen-morph-overlay {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  top: 50%;
+  left: 50%;
+  width: 80px;
+  height: 80px;
+  transform: translate(-50%, -50%);
+  border-radius: 20px;
+  /* 浅色半透明底（跟随主题明暗：日间浅色、夜间深色）+ 毛玻璃模糊
+     （模糊值跟随主题的模糊强度，--ls-overlay-blur 由 lockscreen.ts 写入） */
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 72%, transparent);
+  backdrop-filter: blur(var(--ls-overlay-blur, 20px)) saturate(1.3);
+  -webkit-backdrop-filter: blur(var(--ls-overlay-blur, 20px)) saturate(1.3);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 60%, transparent);
+  box-shadow: 0 24px 64px rgba(0,0,0,0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: lockscreen-morph 1.4s cubic-bezier(0.2, 0, 0, 1) forwards;
+  --ls-card-w: 1100px;
+  --ls-card-h: 75vh;
+}
+
+@keyframes lockscreen-morph {
+  0% {
+    width: 80px; height: 80px; border-radius: 20px;
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  30% {
+    width: 80px; height: 80px; border-radius: 20px;
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  70% {
+    width: var(--ls-card-w, 1100px); height: var(--ls-card-h, 75vh); border-radius: 28px;
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  90% {
+    width: var(--ls-card-w, 1100px); height: var(--ls-card-h, 75vh); border-radius: 28px;
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  100% {
+    width: var(--ls-card-w, 1100px); height: var(--ls-card-h, 75vh); border-radius: 28px;
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.lockscreen-morph-icon {
+  font-size: 32px;
+  /* 跟随主题明暗（日间深色 / 夜间浅色）：覆盖层是半透明压暗层，
+     固定浅白在日间浅色卡片上几乎看不见 */
+  color: var(--md-sys-color-primary);
+  animation: lockscreen-icon-fade 1.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes lockscreen-icon-fade {
+  0%   { opacity: 1; transform: scale(1); }
+  30%  { opacity: 1; transform: scale(1); }
+  65%  { opacity: 0; transform: scale(0.6); }
+  100% { opacity: 0; transform: scale(0.4); }
+}
+
+/* ---------- 分散布局：锁图标 → 全屏扩散 ---------- */
+.lockscreen-page[data-layout="scattered"] .lockscreen-morph-overlay {
+  --ls-card-w: 100vw;
+  --ls-card-h: 100dvh;
+  animation-name: lockscreen-morph-fullscreen;
+}
+
+.lockscreen-page[data-layout="scattered"] .lockscreen-unlock-overlay {
+  --ls-card-w: 100vw;
+  --ls-card-h: 100dvh;
+  animation-name: lockscreen-unlock-morph-fullscreen;
+}
+
+@keyframes lockscreen-morph-fullscreen {
+  0% {
+    width: 80px; height: 80px; border-radius: 20px;
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  30% {
+    width: 80px; height: 80px; border-radius: 20px;
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  70% {
+    width: 100vw; height: 100dvh; border-radius: 0px;
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  90% {
+    width: 100vw; height: 100dvh; border-radius: 0px;
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  100% {
+    width: 100vw; height: 100dvh; border-radius: 0px;
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes lockscreen-unlock-morph-fullscreen {
+  0% {
+    width: 100vw; height: 100dvh; border-radius: 0px;
+    transform: translate(-50%, -50%) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    width: 100vw; height: 100dvh; border-radius: 0px;
+    transform: translate(-50%, -50%) rotate(0deg);
+    opacity: 1;
+  }
+  65% {
+    width: 80px; height: 80px; border-radius: 20px;
+    transform: translate(-50%, -50%) rotate(-360deg);
+    opacity: 1;
+  }
+  100% {
+    width: 80px; height: 80px; border-radius: 20px;
+    transform: translate(-50%, -50%) rotate(-360deg);
+    opacity: 0;
+  }
+}
+
+/* ---------- 解锁动画：卡片收缩回锁图标 ---------- */
+.lockscreen-unlock-overlay {
+  position: absolute;
+  z-index: 20;
+  top: 50%;
+  left: 50%;
+  width: var(--ls-card-w, 960px);
+  height: var(--ls-card-h, 75vh);
+  transform: translate(-50%, -50%) rotate(0deg);
+  border-radius: 28px;
+  /* 与进入动画的锁图标方块一致：浅色半透明底（跟随主题明暗）+ 毛玻璃模糊 */
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 72%, transparent);
+  backdrop-filter: blur(var(--ls-overlay-blur, 20px)) saturate(1.3);
+  -webkit-backdrop-filter: blur(var(--ls-overlay-blur, 20px)) saturate(1.3);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 60%, transparent);
+  box-shadow: 0 24px 64px rgba(0,0,0,0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  --ls-card-w: 1100px;
+  --ls-card-h: 75vh;
+  animation: lockscreen-unlock-morph 0.9s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes lockscreen-unlock-morph {
+  0% {
+    width: var(--ls-card-w, 1100px); height: var(--ls-card-h, 75vh); border-radius: 28px;
+    transform: translate(-50%, -50%) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    width: var(--ls-card-w, 1100px); height: var(--ls-card-h, 75vh); border-radius: 28px;
+    transform: translate(-50%, -50%) rotate(0deg);
+    opacity: 1;
+  }
+  65% {
+    width: 80px; height: 80px; border-radius: 20px;
+    transform: translate(-50%, -50%) rotate(-360deg);
+    opacity: 1;
+  }
+  100% {
+    width: 80px; height: 80px; border-radius: 20px;
+    transform: translate(-50%, -50%) rotate(-360deg);
+    opacity: 0;
+  }
+}
+
+.lockscreen-unlock-icon {
+  font-size: 32px;
+  /* 与进入动画的锁图标一致：跟随主题明暗（日间深色 / 夜间浅色） */
+  color: var(--md-sys-color-primary);
+  animation: lockscreen-unlock-icon 0.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes lockscreen-unlock-icon {
+  0%   { opacity: 0; transform: scale(0.5); }
+  30%  { opacity: 0; transform: scale(0.5); }
+  65%  { opacity: 1; transform: scale(1); }
+  85%  { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.6); }
+}
+
+/* ============================================================
+ * 壁纸清晰模式（lockscreen-wallpaper-clear）
+ *
+ * 跟随主题的「壁纸模糊」开关（ui.wallpaperBlur = false）：只作用于
+ * 锁屏背景壁纸本身（不模糊 + 遮罩减弱），不涉及任何控件外观。
+ * 模糊强度 / 遮罩明暗由 applyWallpaperBlur 写入的 --wp-blur-* 提供，
+ * 与桌面壁纸同一套变量与口径。
+ * ============================================================ */
+
+/* 背景不模糊 */
+.lockscreen-wallpaper-clear .lockscreen-bg {
+  filter: none;
+  transform: scale(1.08);
+}
+
+/* 背景遮罩减弱（壁纸保持清晰，但加深到足以支撑白色文字的对比度） */
+.lockscreen-wallpaper-clear .lockscreen-bg::after {
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 40%, rgba(0,0,0,0.10) 0%, transparent 70%),
+    linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.34) 100%);
+}
+
+/* ============================================================
+ * UI 毛玻璃关闭模式（lockscreen-blur-off）
+ *
+ * 跟随「模糊效果」总开关（ui.topbarBlur = false）：锁屏内的所有控件
+ * ——天气条 / 浮岛 / 登录框 / 主卡片磨砂（自绘模糊壁纸）等——
+ * 切换为不透明卡片风格。
+ * ============================================================ */
+
+/* ---------- 天气标签 → 不透明 ---------- */
+.lockscreen-blur-off .lockscreen-weather-bar {
+  background: var(--md-sys-color-surface-container);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+.lockscreen-blur-off .lockscreen-weather-bar .scloud-icon {
+  color: var(--md-sys-color-primary);
+}
+
+.lockscreen-blur-off .lockscreen-weather-bar .ls-weather-temp {
+  color: var(--md-sys-color-on-surface);
+}
+
+.lockscreen-blur-off .lockscreen-weather-bar .ls-weather-cond {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .lockscreen-weather-bar .ls-weather-city {
+  color: var(--md-sys-color-on-surface);
+}
+
+.lockscreen-blur-off .lockscreen-weather-bar .ls-weather-city .scloud-icon {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .lockscreen-weather-bar .ls-weather-divider {
+  background: var(--md-sys-color-outline-variant);
+}
+
+/* 日期/品牌 → 深色文字（毛玻璃关闭、改用不透明风格时） */
+.lockscreen-blur-off .lockscreen-date {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .lockscreen-brand {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.5;
+}
+
+/* 用户信息条 → 不透明 */
+.lockscreen-blur-off .lockscreen-user-bar .ls-user-avatar {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: var(--md-sys-color-surface);
+}
+
+.lockscreen-blur-off .lockscreen-user-bar .ls-user-name {
+  color: var(--md-sys-color-on-surface);
+}
+
+.lockscreen-blur-off .lockscreen-user-bar .ls-user-role {
+  --md-assist-chip-outline-color: var(--md-sys-color-outline-variant);
+  --md-assist-chip-container-color: var(--md-sys-color-surface-container-high);
+}
+
+.lockscreen-blur-off .lockscreen-user-bar .ls-user-role .md-assist-chip__label {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ---------- 登录区 → 不透明 ---------- */
+.lockscreen-blur-off .lockscreen-login {
+  background: var(--md-sys-color-surface-container);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+.lockscreen-blur-off .lockscreen-login:focus-within {
+        border-color: var(--md-sys-color-primary);
+      }
+
+      /* 非锁屏模式（登录 / 注册 / 初始化）的卡片
+   ------------------------------------------------------------------
+   这三档是散点布局，卡片本体就是 .lockscreen-form-area（没有 .ls-subcard
+   那一层）：blur-off 档给它 surface-container 实体色 + 深色文字。
+   1) 去掉聚焦描边：:focus-within 会把边框换成主色，浅色壁纸上是一圈硬边；
+   2) 模糊效果开启时改走 card-blur 档，磨砂落在卡片自己身上（见下方规则）。
+   本文件里它们的 blur-off 规则位置更靠后、且带 :focus-within，这里用
+   :root 提权 + !important 才压得住（!important 在本文件已是既有做法）。 */
+      :root .lockscreen-page[data-mode="login"] .lockscreen-form-area,
+      :root .lockscreen-page[data-mode="register"] .lockscreen-form-area,
+      :root .lockscreen-page[data-mode="setup"] .lockscreen-form-area {
+        border-color: transparent !important;
+        outline: none !important;
+      }
+
+      :root.scloud-blur .lockscreen-card-blur .lockscreen-form-area {
+        /* 磨砂用 backdrop-filter 直接采样背后的壁纸（壁纸本身已按主题强度模糊过），
+           卡片与背景因此天然对齐、边缘没有接缝。
+           底色保留较高不透明度：登录 / 注册 / 初始化这三档是深色文字
+           （on-surface / on-surface-variant），压在任意亮度的壁纸上都要可读，
+           磨砂只负责透出壁纸的色调，不承担对比度。 */
+        background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 62%, transparent) !important;
+        backdrop-filter: blur(var(--ls-glass-blur, 19.2px)) saturate(1.25);
+        -webkit-backdrop-filter: blur(var(--ls-glass-blur, 19.2px)) saturate(1.25);
+      }
+
+.lockscreen-blur-off .lockscreen-login md-outlined-text-field {
+  --md-outlined-text-field-container-color: var(--md-sys-color-surface-container-high);
+  --md-outlined-text-field-label-text-color: var(--md-sys-color-on-surface-variant);
+  --md-outlined-text-field-input-text-color: var(--md-sys-color-on-surface);
+  --md-outlined-text-field-focus-outline-color: var(--md-sys-color-primary);
+  --md-outlined-text-field-outline-color: var(--md-sys-color-outline-variant);
+  --md-outlined-text-field-hover-outline-color: var(--md-sys-color-outline);
+  --md-outlined-text-field-supporting-text-color: var(--md-sys-color-error);
+}
+
+.lockscreen-blur-off .lockscreen-login md-outlined-text-field .scloud-icon {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .lockscreen-actions md-text-button {
+  --md-text-button-label-text-color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ---------- 浮岛 → 不透明卡片 ---------- */
+.lockscreen-blur-off .lockscreen-island {
+  background: var(--md-sys-color-surface-container);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--md-sys-color-outline-variant);
+  box-shadow: var(--scloud-shadow-lg);
+}
+
+.lockscreen-blur-off .lockscreen-island:hover {
+  border-color: var(--md-sys-color-outline);
+  box-shadow: var(--scloud-shadow-xl);
+}
+
+/* 音乐浮岛 */
+.lockscreen-blur-off .ls-music-head {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-music-head .scloud-icon {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-music-empty p {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-music-empty .scloud-icon {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.4;
+}
+
+.lockscreen-blur-off .ls-music-cover {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.lockscreen-blur-off .ls-music-title {
+  color: var(--md-sys-color-on-surface);
+}
+
+.lockscreen-blur-off .ls-music-time {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-music-ctrls md-icon-button {
+  --md-icon-button-icon-color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 通知浮岛 */
+.lockscreen-blur-off .ls-notify-head {
+  color: var(--md-sys-color-on-surface-variant);
+  border-bottom-color: var(--md-sys-color-outline-variant);
+}
+
+.lockscreen-blur-off .ls-notify-head .scloud-icon {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-notify-list md-list-item {
+  --md-list-item-container-color: var(--md-sys-color-surface-container-high);
+  --md-list-item-label-text-color: var(--md-sys-color-on-surface);
+  --md-list-item-supporting-text-color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-notify-icon {
+  color: var(--md-sys-color-on-surface-variant) !important;
+  background: var(--md-sys-color-surface-container-highest) !important;
+}
+
+.lockscreen-blur-off .ls-notify-title {
+  color: var(--md-sys-color-on-surface);
+}
+
+.lockscreen-blur-off .ls-notify-time {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.7;
+}
+
+.lockscreen-blur-off .ls-notify-body {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-notify-list::-webkit-scrollbar-thumb {
+  background: var(--md-sys-color-outline-variant);
+}
+
+.lockscreen-blur-off .ls-notify-list::-webkit-scrollbar-thumb:hover {
+  background: var(--md-sys-color-outline);
+}
+
+/* 天气指标浮岛 */
+.lockscreen-blur-off .ls-weather-metrics md-assist-chip {
+  --md-assist-chip-outline-color: var(--md-sys-color-outline-variant);
+  --md-assist-chip-container-color: var(--md-sys-color-surface-container-high);
+}
+
+.lockscreen-blur-off .ls-weather-metrics .md-assist-chip__label {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-metric-text {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-metric-text b {
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ---------- morph / unlock 覆盖层 → 不透明 ----------
+   图标颜色两个模式一致（基础规则里的 primary，跟随主题明暗），此处只改覆盖层底色 */
+.lockscreen-blur-off .lockscreen-morph-overlay {
+  background: var(--md-sys-color-surface-container);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+.lockscreen-blur-off .lockscreen-unlock-overlay {
+  background: var(--md-sys-color-surface-container);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+/* ============================================================
+ * 登录 / 注册 / 初始化向导模式
+ *
+ * 锁屏页作为统一认证入口，支持多模式：
+ * - lock    锁屏解锁（已登录）
+ * - login   登录（未登录）
+ * - register 注册
+ * - setup   初始化向导
+ *
+ * login/register/setup 模式隐藏浮岛和天气标签，
+ * 显示品牌标题 + 表单区（多字段纵向排列）。
+ * ============================================================ */
+
+/* 非锁屏模式隐藏浮岛和天气标签 */
+.lockscreen-page[data-mode="login"] .lockscreen-island,
+.lockscreen-page[data-mode="register"] .lockscreen-island,
+.lockscreen-page[data-mode="setup"] .lockscreen-island,
+.lockscreen-page[data-mode="login"] .lockscreen-weather-bar,
+.lockscreen-page[data-mode="register"] .lockscreen-weather-bar,
+.lockscreen-page[data-mode="setup"] .lockscreen-weather-bar {
+  display: none;
+}
+
+/* 品牌标题区（非锁屏模式） */
+.lockscreen-brand-area .lockscreen-brand-title {
+  font-size: clamp(40px, 6vw, 56px);
+  letter-spacing: -2px;
+  text-shadow: 0 4px 24px rgba(0,0,0,0.15);
+}
+
+.lockscreen-brand-area .lockscreen-date {
+  font-size: clamp(13px, 1.6vw, 16px);
+  color: rgba(255,255,255,0.6);
+  letter-spacing: 2px;
+}
+
+/* 表单区容器 */
+.lockscreen-form-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-3);
+  width: 100%;
+  max-width: 380px;
+  padding: var(--scloud-space-5);
+  border-radius: var(--scloud-radius-2xl);
+  background: rgba(255,255,255,0.10);
+  border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.14);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.lockscreen-form-area:focus-within {
+  border-color: rgba(255,255,255,0.25);
+  box-shadow: 0 16px 48px rgba(0,0,0,0.18);
+}
+
+/* 表单区输入框 */
+.lockscreen-form-area md-outlined-text-field {
+  --md-outlined-text-field-container-shape: var(--scloud-radius-xl);
+  --md-outlined-text-field-container-height: 48px;
+  --md-outlined-text-field-container-color: rgba(255,255,255,0.06);
+  --md-outlined-text-field-label-text-color: rgba(255,255,255,0.5);
+  --md-outlined-text-field-input-text-color: #fff;
+  --md-outlined-text-field-focus-outline-color: rgba(255,255,255,0.4);
+  --md-outlined-text-field-outline-color: rgba(255,255,255,0.15);
+  --md-outlined-text-field-hover-outline-color: rgba(255,255,255,0.25);
+}
+
+.lockscreen-form-area md-outlined-text-field .scloud-icon {
+  font-size: 18px;
+  color: rgba(255,255,255,0.5);
+}
+
+/* 表单提示 */
+.lockscreen-form-tip {
+  font-size: 12px;
+  color: #ffb4ab;
+  min-height: 16px;
+  text-align: center;
+}
+
+/* 表单区操作按钮 */
+.lockscreen-form-area .lockscreen-actions {
+  width: 100%;
+  margin-top: var(--scloud-space-2);
+}
+
+.lockscreen-form-area .lockscreen-actions md-filled-button {
+  flex: 1;
+}
+
+/* 非锁屏模式不透明覆盖 */
+.lockscreen-blur-off .lockscreen-form-area {
+  background: var(--md-sys-color-surface-container);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--md-sys-color-outline-variant);
+  box-shadow: var(--scloud-shadow-lg);
+}
+
+.lockscreen-blur-off .lockscreen-form-area:focus-within {
+  border-color: var(--md-sys-color-primary);
+}
+
+.lockscreen-blur-off .lockscreen-form-area md-outlined-text-field {
+  --md-outlined-text-field-container-color: var(--md-sys-color-surface-container-high);
+  --md-outlined-text-field-label-text-color: var(--md-sys-color-on-surface-variant);
+  --md-outlined-text-field-input-text-color: var(--md-sys-color-on-surface);
+  --md-outlined-text-field-focus-outline-color: var(--md-sys-color-primary);
+  --md-outlined-text-field-outline-color: var(--md-sys-color-outline-variant);
+  --md-outlined-text-field-hover-outline-color: var(--md-sys-color-outline);
+}
+
+.lockscreen-blur-off .lockscreen-form-area md-outlined-text-field .scloud-icon {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .lockscreen-form-area .lockscreen-actions md-text-button {
+  --md-text-button-label-text-color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .lockscreen-form-tip {
+  color: var(--md-sys-color-error);
+}
+
+/* 非锁屏模式品牌标题区 — 毛玻璃关闭（不透明风格）时，文字保持白色
+   （与其他状态一致）并强化深色投影，任意壁纸上均可读且无背景块 */
+.lockscreen-blur-off .lockscreen-brand-area .lockscreen-brand-title {
+  color: #fff;
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.45),
+    0 4px 18px rgba(0, 0, 0, 0.4),
+    0 8px 32px rgba(0, 0, 0, 0.3);
+}
+
+.lockscreen-blur-off .lockscreen-brand-area .lockscreen-date {
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.5),
+    0 2px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* ============================================================
+ * 响应式
+ * ============================================================ */
+
+@media (max-width: 860px) {
+  .lockscreen-island-music,
+  .lockscreen-island-notify,
+  .lockscreen-island-weather {
+    display: none;
+  }
+
+  .lockscreen-time {
+    font-size: clamp(64px, 18vw, 120px);
+  }
+}
+
+@media (max-width: 640px) {
+  .lockscreen-content {
+    padding: var(--scloud-space-6) var(--scloud-space-4) var(--scloud-space-4);
+  }
+
+  .lockscreen-time {
+    font-size: clamp(56px, 20vw, 96px);
+    letter-spacing: -2px;
+  }
+
+  .lockscreen-login {
+    flex-direction: column;
+    gap: var(--scloud-space-2);
+    padding: var(--scloud-space-3);
+  }
+
+  .lockscreen-login md-outlined-text-field {
+    width: 100%;
+  }
+
+  .lockscreen-actions {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .lockscreen-weather-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--scloud-space-2);
+  }
+}
+
+/* ============================================================
+ * 集中大卡片布局 — data-layout="centered"
+ *
+ * 将时钟、天气、用户信息、密码输入、音乐、通知
+ * 整合到一个居中的大毛玻璃卡片中，不再有四角浮岛。
+ * ============================================================ */
+
+/* 集中布局隐藏分散浮岛 */
+.lockscreen-page[data-layout="centered"] .lockscreen-island {
+  display: none;
+}
+
+/* 集中布局内容层允许正常滚动（卡片可能较长） */
+.lockscreen-page[data-layout="centered"] .lockscreen-content {
+  overflow-y: auto;
+  align-items: center;
+}
+
+/* ---------- 中央大卡片 — 左中右三栏布局（无边框、无阴影） ---------- */
+.lockscreen-centered-card {
+  --ls-card-w: 1100px;
+  --ls-card-h: 75vh;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 16px;
+  width: 100%;
+  max-width: 1100px;
+  height: 75vh;
+  min-height: 480px;
+  overflow: hidden;
+  padding: 20px;
+  border-radius: 28px;
+  position: relative;
+  z-index: 0;
+  background: var(--lsc-card);
+  transition: background 0.3s ease;
+}
+
+/* 主容器磨砂：自绘模糊壁纸（元素自身 filter，非 backdrop-filter，渲染绝对稳定）
+   模糊强度跟随主题的「壁纸模糊强度」（--ls-card-blur 由 lockscreen.ts 写入） */
+.lockscreen-centered-card::before {
+  content: '';
+  position: absolute;
+  /* 比卡片外扩更多：给更强的模糊留出"变淡区"余量，避免卡片边缘发虚 */
+  inset: -80px;
+  z-index: -1;
+  background-image: var(--ls-wallpaper, none);
+  background-size: cover;
+  background-position: center;
+  background-attachment: scroll;
+  filter: blur(var(--ls-card-blur, 40px)) saturate(1.4);
+  pointer-events: none;
+}
+
+/* 磨砂上的主题色薄雾 */
+.lockscreen-centered-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--lsc-frost);
+  pointer-events: none;
+}
+
+/* 毛玻璃关闭（「模糊效果」关）：主容器改为不透明主题面板，磨砂层隐藏 */
+.lockscreen-blur-off .lockscreen-centered-card {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.lockscreen-blur-off .lockscreen-centered-card::before,
+.lockscreen-blur-off .lockscreen-centered-card::after {
+  display: none;
+}
+
+/* ---------- 三栏列 ---------- */
+.lockscreen-centered-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  flex: 1;
+}
+
+.lockscreen-centered-col::-webkit-scrollbar { width: 3px; }
+.lockscreen-centered-col::-webkit-scrollbar-track { background: transparent; }
+.lockscreen-centered-col::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.10); border-radius: 2px; }
+
+.lockscreen-centered-col--left { flex: 0 0 260px; }
+/* 中栏内容垂直居中对齐主容器 */
+.lockscreen-centered-col--center { flex: 1 1 auto; align-items: center; justify-content: center; gap: 16px; }
+.lockscreen-centered-col--right { flex: 0 0 280px; }
+
+/* ---------- 卡片内区域 ---------- */
+
+/* 时钟区（不包裹子卡片，直接在中栏） */
+.lockscreen-centered-clock {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.lockscreen-centered-clock .lockscreen-time {
+  font-size: clamp(64px, 9vw, 120px);
+  text-shadow: 0 2px 20px rgba(0,0,0,0.18);
+  line-height: 1;
+}
+
+.lockscreen-centered-clock .lockscreen-date {
+  font-size: 16px;
+  margin-top: 4px;
+}
+
+.lockscreen-centered-clock .lockscreen-brand {
+  display: none;
+}
+
+/* ---------- 紧凑用户信息条（不包子卡片，直接在中栏） ---------- */
+.lockscreen-centered-user-bar {
+  justify-content: center;
+  margin-top: 0;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.08);
+  gap: 12px;
+}
+
+.lockscreen-centered-user-bar .ls-user-avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+.lockscreen-centered-user-bar .ls-user-name {
+  font-size: 14px;
+}
+
+.lockscreen-centered-user-bar .ls-user-role {
+  --md-assist-chip-container-height: 22px;
+  --md-assist-chip-label-text-font: 10px;
+}
+
+/* ---------- 内嵌子卡片 — 统一浅色毛玻璃卡片（无高光/阴影） ---------- */
+.ls-subcard {
+  position: relative;
+  border-radius: 20px;
+  padding: 18px 20px;
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 20%, rgba(255, 255, 255, 0.14));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  flex: 0 0 auto;
+  transition: background 0.3s ease;
+  overflow: hidden;
+}
+
+.ls-subcard:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* 主题模糊关闭时不透明子卡片 */
+.lockscreen-blur-off .ls-subcard {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+/* 主题模糊开启时不透明模式下的子卡片模糊 */
+:root.scloud-blur .lockscreen-blur-off .ls-subcard {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 82%, transparent);
+}
+
+/* ---------- 集中布局内的登录区 ---------- */
+.lockscreen-login--centered {
+  width: 100%;
+  max-width: none;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.lockscreen-login--centered:focus-within {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lsc-accent) 35%, transparent);
+}
+
+/* ---------- 集中布局内的音乐 ---------- */
+.lockscreen-centered-music {
+  width: 100%;
+}
+
+/* ---------- 集中布局内的通知 ---------- */
+.lockscreen-centered-notify {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lockscreen-centered-notify .ls-notify-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ============================================================
+ * 集中布局 — 小卡片内部样式
+ * ============================================================ */
+
+/* 天气子卡片内部 */
+.ls-subcard--weather {
+  flex: 0 0 auto;
+}
+
+.ls-subcard--weather .lockscreen-weather-bar {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+  padding: 0;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ls-subcard--weather .ls-weather-temp {
+  font-size: 20px;
+}
+
+.ls-subcard--weather .ls-weather-cond {
+  font-size: 13px;
+}
+
+.ls-subcard--weather .ls-weather-city {
+  font-size: 13px;
+}
+
+/* 登录胶囊输入条：锁图标 + 占位输入 + 圆形箭头按钮 */
+.ls-subcard--login .lockscreen-login--centered {
+  width: 100%;
+  margin: 0;
+  height: 52px;
+  padding: 0 5px 0 6px;
+  border-radius: 999px;
+  background: var(--lsc-sub);
+  border: none;
+  box-shadow: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.ls-subcard--login .lockscreen-login--centered md-outlined-text-field {
+  flex: 1;
+  min-width: 0;
+  --md-outlined-text-field-container-height: 52px;
+  /* 注意：container-shape 不能用 999px，该 token 会把字段内部布局算崩（input 宽度归零不可见） */
+  --md-outlined-text-field-container-color: transparent;
+  --md-outlined-text-field-outline-color: transparent;
+  --md-outlined-text-field-hover-outline-color: transparent;
+  --md-outlined-text-field-focus-outline-color: transparent;
+  --md-outlined-text-field-input-text-color: var(--lsc-text);
+  --md-outlined-text-field-input-placeholder-color: var(--lsc-text-3);
+}
+
+.ls-subcard--login .lockscreen-login--centered md-outlined-text-field .scloud-icon {
+  color: var(--lsc-text-3);
+  font-size: 16px;
+}
+
+/* 提示/错误文字：胶囊下方居中一行 */
+.ls-subcard--login .lockscreen-tip {
+  margin: 2px 12px 0;
+  font-size: 12px;
+  text-align: center;
+}
+
+.ls-subcard--login .lockscreen-actions {
+  flex-shrink: 0;
+}
+
+.ls-subcard--login .lockscreen-actions md-filled-button {
+  --md-filled-button-icon-font-size: 18px;
+}
+
+/* 锁屏辅助按钮行：胶囊外居中排列（切换解锁方式 / 登出） */
+.ls-aux-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* 锁屏辅助按钮：切换解锁方式（PIN/密码）与登出 */
+.ls-aux-btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lsc-sub);
+  color: var(--lsc-text-2);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ls-aux-btn:hover {
+  background: var(--lsc-track);
+  color: var(--lsc-text);
+}
+
+.ls-aux-btn .scloud-icon {
+  font-size: 16px;
+}
+
+/* 登出 hover 提示危险操作 */
+.ls-aux-btn--logout:hover {
+  color: var(--md-sys-color-error);
+}
+
+/* 音乐子卡片内部 */
+.ls-subcard--music {
+  flex: 0 0 auto;
+}
+
+.ls-subcard--music .ls-music-head {
+  font-size: 12px;
+  margin-bottom: 0;
+  color: rgba(255,255,255,0.55);
+}
+
+.ls-subcard--music .ls-music-body {
+  gap: 6px;
+}
+
+.ls-subcard--music .ls-music-info-row {
+  gap: 8px;
+}
+
+.ls-subcard--music .ls-music-cover {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+.ls-subcard--music .ls-music-cover .scloud-icon {
+  font-size: 18px;
+}
+
+.ls-subcard--music .ls-music-title {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.ls-subcard--music .ls-music-prog {
+  gap: 6px;
+}
+
+.ls-subcard--music .ls-music-time {
+  font-size: 11px;
+  min-width: 30px;
+}
+
+.ls-subcard--music .ls-music-ctrls {
+  gap: 2px;
+}
+
+.ls-subcard--music .ls-music-ctrls md-filled-icon-button {
+  --md-filled-icon-button-container-height: 34px;
+  --md-filled-icon-button-container-width: 34px;
+  --md-filled-icon-button-icon-size: 18px;
+}
+
+.ls-subcard--music .ls-music-ctrls md-icon-button {
+  --md-icon-button-state-layer-height: 34px;
+  --md-icon-button-state-layer-width: 34px;
+  --md-icon-button-icon-size: 16px;
+}
+
+.ls-subcard--music .ls-music-empty {
+  padding: 6px 0;
+}
+
+.ls-subcard--music .ls-music-empty .scloud-icon {
+  font-size: 22px;
+}
+
+.ls-subcard--music .ls-music-empty p {
+  font-size: 12px;
+}
+
+/* 通知子卡片内部 — 唯一 flex:1 填满剩余空间的子卡片 */
+.ls-subcard--notify {
+  flex: 1;
+  min-height: 0;
+}
+
+.ls-subcard--notify .ls-notify-head {
+  padding: 0 0 8px;
+  font-size: 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.ls-subcard--notify .ls-notify-count {
+  font-size: 10px;
+  min-width: 18px;
+  height: 18px;
+}
+
+.ls-subcard--notify .ls-notify-list {
+  gap: 2px;
+  padding: 2px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ls-subcard--notify .ls-notify-list md-list-item {
+  --md-list-item-top-space: 3px;
+  --md-list-item-bottom-space: 3px;
+  --md-list-item-leading-space: 8px;
+  --md-list-item-trailing-space: 8px;
+}
+
+.ls-subcard--notify .ls-notify-icon {
+  font-size: 16px !important;
+  padding: 5px !important;
+  border-radius: 7px !important;
+}
+
+.ls-subcard--notify .ls-notify-title {
+  font-size: 12px;
+}
+
+.ls-subcard--notify .ls-notify-time {
+  font-size: 10px;
+}
+
+.ls-subcard--notify .ls-notify-body {
+  font-size: 11px;
+  line-height: 1.35;
+  -webkit-line-clamp: 2;
+}
+
+/* 模糊关闭模式下小卡片内部文字颜色适配 */
+.lockscreen-blur-off .ls-subcard--music .ls-music-head,
+.lockscreen-blur-off .ls-subcard--notify .ls-notify-head {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-subcard--notify .ls-notify-head {
+  border-bottom-color: var(--md-sys-color-outline-variant);
+}
+
+.lockscreen-blur-off .ls-subcard--notify .ls-notify-list md-list-item {
+  --md-list-item-container-color: var(--md-sys-color-surface-container-highest);
+  --md-list-item-label-text-color: var(--md-sys-color-on-surface);
+  --md-list-item-supporting-text-color: var(--md-sys-color-on-surface-variant);
+}
+
+.lockscreen-blur-off .ls-subcard--notify .ls-notify-icon {
+  color: var(--md-sys-color-on-surface-variant) !important;
+  background: var(--md-sys-color-surface-container-high) !important;
+}
+
+/* ---------- 集中布局响应式 ---------- */
+@media (max-width: 860px) {
+  .lockscreen-centered-card {
+    flex-direction: column;
+    max-width: 480px;
+    height: auto;
+    min-height: auto;
+    max-height: 85vh;
+    overflow-y: auto;
+    --ls-card-w: 480px;
+    --ls-card-h: 85vh;
+  }
+
+  .lockscreen-morph-overlay,
+  .lockscreen-unlock-overlay {
+    --ls-card-w: 480px;
+    --ls-card-h: 85vh;
+  }
+
+  .lockscreen-centered-col--left,
+  .lockscreen-centered-col--right {
+    flex: 1 1 auto;
+  }
+
+  .lockscreen-centered-clock .lockscreen-time {
+    font-size: clamp(48px, 14vw, 80px);
+  }
+}
+
+@media (max-width: 640px) {
+  .lockscreen-centered-card {
+    max-width: 94vw;
+    padding: 12px;
+    border-radius: 22px;
+  }
+
+  .ls-subcard {
+    padding: 14px;
+    border-radius: 14px;
+  }
+}
+
+/* ============================================================
+ * 集中大卡片布局 — 浅色面板风格（参考设计稿）
+ *
+ * 整体白色毛玻璃大卡片 + 深色文字：
+ *   左栏：天气卡片（当前 + 逐时预报）/ 正在播放卡片
+ *   中栏：大时钟 / 圆形头像 / PIN 胶囊输入
+ *   右栏：系统状态环形指示 / 通知面板
+ * 暗色主题通过 CSS 变量自动适配。
+ * ============================================================ */
+
+/* ---------- 主题变量（跟随应用主题色，浅/暗自动适配） ---------- */
+.lockscreen-centered-card {
+  --lsc-card: color-mix(in srgb, var(--md-sys-color-primary-container) 20%, rgba(255, 255, 255, 0.45));
+  --lsc-frost: rgba(255, 255, 255, 0.66);
+  --lsc-sub: color-mix(in srgb, var(--md-sys-color-primary-container) 8%, rgba(255, 255, 255, 0.35));
+  --lsc-text: var(--md-sys-color-on-surface);
+  --lsc-text-2: var(--md-sys-color-on-surface-variant);
+  --lsc-text-3: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 68%, transparent);
+  --lsc-accent: var(--md-sys-color-primary);
+  --lsc-track: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+  --lsc-divider: var(--md-sys-color-outline-variant);
+  --lsc-hole: var(--md-sys-color-surface-container-high);
+  color: var(--lsc-text);
+}
+
+.dark .lockscreen-centered-card {
+  --lsc-card: color-mix(in srgb, var(--md-sys-color-primary) 15%, rgba(28, 29, 38, 0.55));
+  --lsc-frost: rgba(30, 32, 42, 0.78);
+  --lsc-sub: color-mix(in srgb, var(--md-sys-color-primary) 12%, rgba(48, 50, 64, 0.15));
+  --lsc-text: var(--md-sys-color-on-surface);
+  --lsc-text-2: var(--md-sys-color-on-surface-variant);
+  --lsc-text-3: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 68%, transparent);
+  --lsc-accent: var(--md-sys-color-primary);
+  --lsc-track: color-mix(in srgb, var(--md-sys-color-primary) 24%, transparent);
+  --lsc-divider: var(--md-sys-color-outline-variant);
+  --lsc-hole: var(--md-sys-color-surface-container-high);
+}
+
+/* ---------- 子卡片 ---------- */
+.lockscreen-centered-card .ls-subcard {
+  background: var(--lsc-sub);
+  border-radius: 18px;
+  padding: 18px 20px;
+  gap: 14px;
+}
+
+/* ---------- 三栏：垂直分布与居中 ---------- */
+.lockscreen-page[data-layout="centered"] .lockscreen-centered-col {
+  overflow: hidden;
+  gap: 12px;
+  justify-content: flex-start;
+}
+
+/* 中栏：时钟 / 头像 / 登录 三段整体垂直居中 */
+.lockscreen-page[data-layout="centered"] .lockscreen-centered-col--center {
+  justify-content: center;
+  align-items: center;
+  gap: 24px;
+  padding: 6px 0;
+}
+
+/* 左栏：天气自适应高度，音乐卡片填满剩余空间并内容居中 */
+.lockscreen-centered-card .ls-subcard--weather {
+  flex: 0 0 auto;
+}
+
+.lockscreen-centered-card .ls-subcard--music {
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: center;
+}
+
+/* 右栏：我的空间自适应，通知填满剩余空间 */
+.lockscreen-centered-card .ls-subcard--stats {
+  flex: 0 0 auto;
+  justify-content: center;
+}
+
+.lockscreen-centered-card .ls-subcard--notify {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---------- 登录子卡片（透明槽位，胶囊输入条直接坐在主卡片上） ---------- */
+.lockscreen-centered-card .ls-subcard--login {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 380px;
+  align-self: center;
+  background: transparent;
+  padding: 0;
+  gap: 6px;
+}
+
+/* ---------- 时钟 ---------- */
+.lockscreen-centered-card .lockscreen-time {
+  color: var(--lsc-text);
+  text-shadow: none;
+  letter-spacing: 2px;
+  font-weight: 500;
+}
+
+.lockscreen-centered-card .lockscreen-centered-clock {
+  gap: 8px;
+}
+
+.lockscreen-centered-clock .lockscreen-colon {
+  margin: 0 10px;
+  color: var(--lsc-accent);
+}
+
+.lockscreen-centered-card .lockscreen-date {
+  color: var(--lsc-text-2);
+}
+
+/* ---------- 用户头像 ---------- */
+.lockscreen-centered-avatar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+
+.lockscreen-centered-avatar .ls-avatar {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lsc-track);
+  color: var(--lsc-text-2);
+  font-size: 32px;
+  font-weight: 600;
+  border: 3px solid rgba(255, 255, 255, 0.5);
+  filter: grayscale(0.15);
+}
+
+.dark .lockscreen-centered-avatar .ls-avatar {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.lockscreen-centered-avatar .ls-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lockscreen-centered-avatar .ls-avatar-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lsc-text-2);
+}
+
+/* ---------- PIN 胶囊输入 ---------- */
+.lockscreen-centered-card md-outlined-text-field {
+  --md-outlined-text-field-container-height: 52px;
+  --md-outlined-text-field-container-color: var(--lsc-sub);
+  --md-outlined-text-field-input-text-color: var(--lsc-text);
+  --md-outlined-text-field-label-text-color: var(--lsc-text-3);
+  --md-outlined-text-field-outline-color: var(--lsc-divider);
+  --md-outlined-text-field-hover-outline-color: var(--lsc-divider);
+  --md-outlined-text-field-focus-outline-color: var(--lsc-accent);
+  --md-outlined-text-field-supporting-text-color: var(--md-sys-color-error);
+}
+
+.lockscreen-centered-card md-outlined-text-field .scloud-icon {
+  color: var(--lsc-text-3);
+}
+
+/* 箭头圆形解锁按钮 */
+.lockscreen-centered-card .lockscreen-actions md-filled-button {
+  --md-filled-button-container-height: 42px;
+  --md-filled-button-container-shape: 999px;
+  --md-filled-button-container-color: var(--lsc-accent);
+  --md-filled-button-icon-color: #fff;
+  width: 42px;
+  min-width: 42px;
+  padding: 0;
+}
+
+/* ---------- 天气子卡片 ---------- */
+.ls-weather-card-head {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lsc-text-2);
+}
+
+.lockscreen-centered-card .ls-weather-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lockscreen-centered-card .ls-weather-now .scloud-icon {
+  font-size: 36px;
+  color: var(--lsc-accent);
+  flex-shrink: 0;
+}
+
+.ls-weather-now-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.ls-weather-now-cond {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lsc-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ls-weather-now-meta {
+  font-size: 11px;
+  color: var(--lsc-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ls-weather-now-temp {
+  font-family: 'Quicksand', ui-rounded, sans-serif;
+  font-size: 30px;
+  font-weight: 600;
+  color: var(--lsc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 逐时预报条 */
+.ls-weather-hourly {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lsc-divider);
+}
+
+.ls-weather-hour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ls-weather-hour .scloud-icon {
+  font-size: 17px;
+  color: var(--lsc-text-2);
+}
+
+.ls-weather-hour-time {
+  font-size: 10px;
+  color: var(--lsc-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ls-weather-hour-temp {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lsc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 正在播放子卡片 ---------- */
+.lockscreen-centered-music {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.lockscreen-centered-card .ls-music-head {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  margin-bottom: 0;
+  color: var(--lsc-text-2);
+}
+
+.lockscreen-centered-card .ls-music-body {
+  gap: 10px;
+}
+
+.lockscreen-centered-card .ls-music-info-row {
+  gap: 12px;
+}
+
+.lockscreen-centered-card .ls-music-title {
+  line-height: 1.3;
+  max-height: 2.6em;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+}
+
+.lockscreen-centered-card .ls-music-ctrls {
+  justify-content: center;
+  gap: 6px;
+}
+
+.lockscreen-centered-card .ls-music-empty {
+  min-height: 72px;
+  justify-content: center;
+  gap: 8px;
+}
+
+.lockscreen-centered-card .ls-music-cover {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--lsc-track);
+  color: var(--lsc-text-2);
+}
+
+.lockscreen-centered-card .ls-music-cover .scloud-icon {
+  font-size: 22px;
+}
+
+.lockscreen-centered-card .ls-music-title {
+  color: var(--lsc-text);
+}
+
+.lockscreen-centered-card .ls-music-empty p {
+  color: var(--lsc-text-3);
+  font-size: 13px;
+}
+
+.lockscreen-centered-card .ls-music-empty .scloud-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--lsc-track);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lsc-text-3);
+  font-size: 26px;
+}
+
+.lockscreen-centered-card .ls-music-time {
+  color: var(--lsc-text-3);
+}
+
+.lockscreen-centered-card .ls-music-ctrls md-icon-button {
+  --md-icon-button-icon-color: var(--lsc-text-2);
+}
+
+.lockscreen-centered-card .ls-music-ctrls md-filled-icon-button {
+  --md-filled-icon-button-container-color: var(--lsc-accent);
+  --md-filled-icon-button-icon-color: #fff;
+}
+
+/* 进度滑杆配色 */
+.lockscreen-centered-card md-slider {
+  --md-slider-active-track-color: var(--lsc-accent);
+  --md-slider-inactive-track-color: var(--lsc-track);
+  --md-slider-handle-color: var(--lsc-accent);
+}
+
+/* ---------- 通知子卡片 ---------- */
+.lockscreen-centered-card .ls-notify-head {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  padding: 0 0 10px;
+  color: var(--lsc-text-2);
+  border-bottom-color: var(--lsc-divider);
+}
+
+.lockscreen-centered-card .ls-notify-list {
+  gap: 4px;
+  padding: 4px;
+}
+
+.lockscreen-centered-card .ls-notify-list md-list-item {
+  --md-list-item-top-space: 6px;
+  --md-list-item-bottom-space: 6px;
+  --md-list-item-two-line-container-height: auto;
+}
+
+.lockscreen-centered-card .ls-notify-count {
+  background: var(--lsc-accent);
+  color: #fff;
+}
+
+.lockscreen-centered-card .ls-notify-list md-list-item {
+  --md-list-item-container-color: var(--lsc-track);
+  --md-list-item-label-text-color: var(--lsc-text);
+  --md-list-item-supporting-text-color: var(--lsc-text-2);
+}
+
+.lockscreen-centered-card .ls-notify-icon {
+  color: var(--lsc-text-2) !important;
+  background: var(--lsc-track) !important;
+}
+
+.lockscreen-centered-card .ls-notify-title {
+  color: var(--lsc-text);
+}
+
+.lockscreen-centered-card .ls-notify-time {
+  color: var(--lsc-text-3);
+}
+
+.lockscreen-centered-card .ls-notify-body {
+  color: var(--lsc-text-2);
+}
+
+.lockscreen-centered-card .ls-notify-list::-webkit-scrollbar-thumb {
+  background: var(--lsc-divider);
+}
+
+/* ---------- 集中布局响应式 ---------- */
+@media (max-width: 860px) {
+  .lockscreen-centered-avatar .ls-avatar {
+    width: 96px;
+    height: 96px;
+    font-size: 26px;
+  }
+}

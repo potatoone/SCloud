@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  网络安全配置（release 变体）：禁止明文 HTTP。
+
+  与 main 变体的区别：
+    - main（debug/开发）: base-config cleartextTrafficPermitted="true"
+      —— 开发期后端常为 http://192.168.x.x:8080（无证书），必须放行才能联调。
+    - release（发布）: cleartextTrafficPermitted="false"
+      —— 对外分发的客户端不得默认以明文传输 Bearer access token、
+         refresh token 与分享密码，同网段攻击者可截获并劫持会话。
+
+  为什么用变体而不是直接改 main：服务器地址由用户在 App 内动态配置，
+  无法在编译期枚举可信明文主机；若全局禁止会直接打断"内网 HTTP 自建服务"
+  这一真实使用场景。因此按构建变体分流：
+    - 开发者/自编译用户继续用 debug 变体跑明文内网；
+    - 对外发布的 release 包强制走 HTTPS（后端配 TLS 或反代终结）。
+
+  ⚠️ 若你的部署确为内网 HTTP 且需要发布包也能连，请自行把本文件改为 true，
+  并知悉会话凭据将以明文传输。
+
+  ---- 证书固定（R8 P3-6）----
+  当前只信任系统 CA：设备被装入用户级 CA（抓包代理/企业中间人）后即可解密
+  Bearer token 流量。固定（pinning）能把信任范围收窄到"你自己的服务端证书链"，
+  但 pin 值必须取自**你的部署**，无法随代码预置（写死通用值会直接让 App 连不上）。
+  启用方式（部署方执行，二选一后用 openssl 取出公钥 pin）：
+    openssl s_client -connect 你的域名:443 -servername 你的域名 </dev/null 2>/dev/null \
+      | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der \
+      | openssl dgst -sha256 -binary | openssl enc -base64
+  然后为你的域名追加：
+
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">你的域名</domain>
+        <pin-set expiration="2027-12-31">
+            <pin digest="SHA-256">上面算出的 base64</pin>
+            <!-- 必须同时固定**备用**密钥（续期/轮换后的证书）的 pin，
+                 否则证书轮换当天所有客户端会被自己锁死 -->
+            <pin digest="SHA-256">备用证书链的 base64</pin>
+        </pin-set>
+    </domain-config>
+
+  注意：pin 对系统 CA 签发的常规轮换同样敏感，务必在 expiration 前更新包。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

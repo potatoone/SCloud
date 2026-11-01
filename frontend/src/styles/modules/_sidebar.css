@@ -1,0 +1,154 @@
+/* ============================================================
+ * 文件管理器侧边栏 — 导航树
+ * 设计语言：紧凑层级 + 柔和悬浮 + 精准激活指示
+ * ============================================================ */
+.explorer-sidebar {
+  width: 196px;
+  flex-shrink: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--md-sys-color-surface-container-low);
+  padding: 6px 5px;
+  user-select: none;
+  border-right: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+}
+
+.sidebar-section {
+  margin-bottom: 4px;
+}
+
+.sidebar-section-header {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+  padding: 10px 10px 3px;
+  user-select: none;
+  opacity: 0.7;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.sidebar-section-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 快捷链接 & 树形行 — 统一交互态 */
+.sidebar-link-item,
+.sidebar-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 27px;
+  padding: 0 10px;
+  cursor: pointer;
+  border-radius: var(--scloud-radius-md);
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  transition: background-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  position: relative;
+}
+
+.sidebar-link-item:hover,
+.sidebar-tree-row:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 7%, transparent);
+}
+
+.sidebar-link-item.active,
+.sidebar-tree-row.active {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+  color: var(--md-sys-color-primary);
+  font-weight: 500;
+}
+
+/* 激活态左侧指示条 — 药丸形 */
+.sidebar-link-item.active::before,
+.sidebar-tree-row.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 14px;
+  border-radius: 0 3px 3px 0;
+  background: var(--md-sys-color-primary);
+  pointer-events: none;
+}
+
+.sidebar-item-icon.scloud-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.sidebar-item-icon {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  overflow: hidden;
+  transition: color 0.15s ease;
+}
+
+.sidebar-link-item.active .sidebar-item-icon,
+.sidebar-tree-row.active .sidebar-item-icon {
+  color: var(--md-sys-color-primary);
+}
+
+.sidebar-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 展开/折叠箭头 — 位于行尾右侧（标签 flex:1 占满中间空间，
+   margin-left:auto 兜底保证无 label 弹性时也贴右） */
+.tree-arrow {
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: auto;
+  cursor: pointer;
+  border-radius: var(--scloud-radius-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.tree-arrow .scloud-icon {
+  font-size: 12px;
+  line-height: 1;
+  display: block;
+}
+
+.tree-arrow:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 15%, transparent);
+  color: var(--md-sys-color-primary);
+}
+
+/* 子层级行间距与 .sidebar-section-list 保持一致(原无 gap,同级行贴在一起) */
+.tree-children {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ============================================================
+ * 响应式 — 窄容器（窗口缩放 / 内嵌窗口）下收起导航窗格
+ * ============================================================ */
+@container explorerroot (max-width: 700px) {
+  .explorer-sidebar {
+    display: none;
+  }
+}

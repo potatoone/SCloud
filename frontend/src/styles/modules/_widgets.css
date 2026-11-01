@@ -1,0 +1,522 @@
+/* ============================================================
+ * 桌面小组件 — MD3 Expressive 卡片
+ * 尺寸相关的细节由 --ww / --wh（卡片宽高，JS 写入）驱动，
+ * 内容取舍由 data-size="sm|md|lg" 档位控制。
+ * ============================================================ */
+
+/* ---- 图层：与桌面图标区同偏移，置于图标之上、窗口之下 ---- */
+.desktop-widget-layer {
+  position: absolute;
+  top: var(--scloud-top-bar-height);
+  left: var(--scloud-edge-margin);
+  right: var(--scloud-edge-margin);
+  bottom: var(--scloud-edge-margin);
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* 沉浸模式：跟随状态栏停靠方向避让 */
+.scloud-shell[data-topbar-pos="bottom"]:not(.scloud-framed) .desktop-widget-layer {
+  top: var(--scloud-edge-margin);
+  bottom: var(--scloud-top-bar-height);
+}
+.scloud-shell[data-topbar-pos="left"]:not(.scloud-framed) .desktop-widget-layer {
+  top: var(--scloud-edge-margin);
+  left: var(--scloud-top-bar-height);
+}
+.scloud-shell[data-topbar-pos="right"]:not(.scloud-framed) .desktop-widget-layer {
+  top: var(--scloud-edge-margin);
+  right: var(--scloud-top-bar-height);
+}
+
+/* 框架模式：内容区 margin 已处理偏移，图层从 0 开始 */
+.scloud-framed .desktop-widget-layer {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+/* ============================================================
+ * 小组件外壳 — Android 15 / Material 3 Expressive 风格
+ * 玻璃质感 + 动态取色半透明背景，浮于壁纸之上；
+ * 形状由各类型决定（圆形 / 异形圆角），不再统一为方卡片。
+ * 尺寸细节由 --ww / --wh（JS 写入）驱动，data-size="sm|md|lg" 控制内容取舍。
+ * ============================================================ */
+
+.desktop-widget {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  overflow: hidden;
+  user-select: none;
+  color: var(--md-sys-color-on-surface);
+  /* 异形/倾斜由 --wrot 驱动（天气=45°，其余=0） */
+  --wrot: 0deg;
+  transform: rotate(var(--wrot));
+  /* 默认（未开启模糊）：半透明表面，透出壁纸的同时保证内容可读 */
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 16%, transparent);
+  transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1);
+  animation: widget-in 0.26s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 主题面板「模糊效果」开启（:root.scloud-blur）时，玻璃材质 + 背景模糊 */
+:root.scloud-blur .desktop-widget {
+  /* 动态取色半透明 + 背景模糊（Material 3 Expressive 浮层质感） */
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 58%, transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.6);
+  backdrop-filter: blur(26px) saturate(1.6);
+}
+
+@keyframes widget-in {
+  from {
+    opacity: 0;
+    transform: rotate(var(--wrot)) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(var(--wrot)) scale(1);
+  }
+}
+
+/* 各类型的异形外观（Expressive 不规则形状） */
+/* 时钟：7 瓣花边 —— SVG mask（精确圆弧构造：瓣冠 = 半径 20 的大圆弧，
+   凹谷 = 半径 4 的小凹弧，两圆相切处切线连续（G1），绝无回勾；
+   瓣尖 47 / 谷底 41.3（深度 5.7）。由 gen 脚本按相切几何解算生成。
+   全程平滑无尖点；单图层 data-URI mask 可靠裁切 backdrop-filter）。
+   组件强制正方形，保证花形不被拉伸。 */
+.desktop-widget[data-kind="clock"] {
+  border-radius: 0;
+  border: none;
+  aspect-ratio: 1;
+  box-shadow: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20100%20100'%3E%3Cpath%20d%3D'M33.631%2C11.509%20A20%2020%200%200%201%2066.369%2C11.509%20A4%204%200%200%200%2069.887%2C13.203%20A20%2020%200%200%201%2090.299%2C38.799%20A4%204%200%200%200%2091.169%2C42.606%20A20%2020%200%200%201%2083.884%2C74.524%20A4%204%200%200%200%2081.449%2C77.577%20A20%2020%200%200%201%2051.953%2C91.782%20A4%204%200%200%200%2048.047%2C91.782%20A20%2020%200%200%201%2018.551%2C77.577%20A4%204%200%200%200%2016.116%2C74.524%20A20%2020%200%200%201%208.831%2C42.606%20A4%204%200%200%200%209.701%2C38.799%20A20%2020%200%200%201%2030.113%2C13.203%20A4%204%200%200%200%2033.631%2C11.509%20Z'%20fill%3D'white'%2F%3E%3C%2Fsvg%3E") center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20100%20100'%3E%3Cpath%20d%3D'M33.631%2C11.509%20A20%2020%200%200%201%2066.369%2C11.509%20A4%204%200%200%200%2069.887%2C13.203%20A20%2020%200%200%201%2090.299%2C38.799%20A4%204%200%200%200%2091.169%2C42.606%20A20%2020%200%200%201%2083.884%2C74.524%20A4%204%200%200%200%2081.449%2C77.577%20A20%2020%200%200%201%2051.953%2C91.782%20A4%204%200%200%200%2048.047%2C91.782%20A20%2020%200%200%201%2018.551%2C77.577%20A4%204%200%200%200%2016.116%2C74.524%20A20%2020%200%200%201%208.831%2C42.606%20A4%204%200%200%200%209.701%2C38.799%20A20%2020%200%200%201%2030.113%2C13.203%20A4%204%200%200%200%2033.631%2C11.509%20Z'%20fill%3D'white'%2F%3E%3C%2Fsvg%3E") center / 100% 100% no-repeat;
+}
+
+/* 存储：正圆 */
+.desktop-widget[data-kind="storage"] { border-radius: 50%; }
+
+/* 天气：斜向胶囊，形状由 SVG 贝塞尔 mask 裁切（参考时钟花形做法），缩放随外壳变化 */
+.desktop-widget[data-kind="weather"] {
+  --wrot: -38deg;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20160%20112'%3E%3Cpath%20d='M56,0%20L104,0%20C132,0%20160,28%20160,56%20C160,84%20132,112%20104,112%20L56,112%20C28,112%200,84%200,56%20C0,28%2028,0%2056,0%20Z'%20fill='white'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20160%20112'%3E%3Cpath%20d='M56,0%20L104,0%20C132,0%20160,28%20160,56%20C160,84%20132,112%20104,112%20L56,112%20C28,112%200,84%200,56%20C0,28%2028,0%2056,0%20Z'%20fill='white'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+/* 阴影不被 mask 裁切，hover 时也去掉以免露出方形阴影 */
+.desktop-widget[data-kind="weather"]:hover {
+  box-shadow: none;
+}
+
+/* 日历：异形圆角 */
+.desktop-widget[data-kind="calendar"] { border-radius: 30px 12px 30px 30px; }
+/* 便签：异形圆角 */
+.desktop-widget[data-kind="notes"] { border-radius: 28px 28px 8px 28px; }
+
+.desktop-widget.dragging,
+.desktop-widget.resizing {
+  cursor: grabbing;
+  transform: rotate(var(--wrot)) scale(1.03);
+}
+
+/* ---- 编辑框（点击组件出现）：外部框线 + 缩放手柄；独立于外壳，避免时钟花形/天气胶囊的 mask 裁掉框线 ---- */
+.desktop-widget-editbox {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+  border: 1.5px dashed var(--md-sys-color-primary);
+  border-radius: 18px;
+  transform: rotate(var(--wrot, 0deg));
+}
+.desktop-widget-editbox.visible {
+  display: block;
+}
+
+/* 时钟：强制无任何背景/刻度/伪元素，只显示指针 */
+.widget-clock,
+.w-clock-face {
+  background: transparent;
+}
+.widget-clock::before,
+.widget-clock::after,
+.w-clock-face::before,
+.w-clock-face::after {
+  content: none;
+}
+
+/* ---- 内容区 ---- */
+.desktop-widget-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--scloud-space-3);
+  display: flex;
+  overflow: hidden;
+}
+/* 圆形组件内容居中铺满、留白更小 */
+.desktop-widget[data-kind="clock"] .desktop-widget-body,
+.desktop-widget[data-kind="storage"] .desktop-widget-body {
+  padding: var(--scloud-space-2);
+}
+
+/* 天气胶囊：body 居中、不撑满，让胶囊壳贴合内容 */
+.desktop-widget[data-kind="weather"] .desktop-widget-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+/* 时钟：指针需精确居中于花心，去掉内边距 */
+.desktop-widget[data-kind="clock"] .desktop-widget-body {
+  padding: 0;
+}
+
+/* ---- 缩放手柄：位于编辑框右下角，拖动调整大小 ---- */
+.desktop-widget-resize {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 16px;
+  height: 16px;
+  z-index: 2;
+  cursor: nwse-resize;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  background:
+    linear-gradient(135deg,
+      transparent 0 46%,
+      color-mix(in srgb, var(--md-sys-color-on-surface-variant) 55%, transparent) 46% 54%,
+      transparent 54% 100%),
+    linear-gradient(135deg,
+      transparent 0 70%,
+      color-mix(in srgb, var(--md-sys-color-on-surface-variant) 55%, transparent) 70% 78%,
+      transparent 78% 100%);
+}
+.desktop-widget-editbox.visible .desktop-widget-resize {
+  opacity: 1;
+}
+
+/* ============================================================
+ * 时钟
+ * ============================================================ */
+.widget-clock {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* 指针层：铺满组件，绕中心旋转 */
+.w-clock-face {
+  position: absolute;
+  inset: 0;
+}
+
+/* 指针：底部对齐圆心，绕底部旋转 */
+.w-clock-hand {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  transform-origin: 50% 100%;
+  border-radius: 999px;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.w-clock-hand.hour {
+  width: 4px;
+  height: 22%;
+  margin-left: -2px;
+  background: var(--md-sys-color-on-surface);
+}
+.w-clock-hand.minute {
+  width: 3px;
+  height: 31%;
+  margin-left: -1.5px;
+  background: var(--md-sys-color-on-surface-variant);
+}
+.w-clock-hand.second {
+  width: 2px;
+  height: 34%;
+  margin-left: -1px;
+  background: var(--md-sys-color-primary);
+}
+.w-clock-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--md-sys-color-primary);
+}
+
+/* 小尺寸：指针略短，避免顶到花边 */
+.desktop-widget[data-size="sm"] .w-clock-hand.hour { height: 20%; }
+.desktop-widget[data-size="sm"] .w-clock-hand.minute { height: 29%; }
+.desktop-widget[data-size="sm"] .w-clock-hand.second { height: 32%; }
+
+/* ============================================================
+ * 天气
+ * ============================================================ */
+/* 天气内容层：跟随外壳斜放，图标/温度分居斜轴两端；各块反向旋转保持水平 */
+.widget-weather {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  /* 内边距随外壳高度等比（水平边距控制图标与温度的间距） */
+  padding: calc(var(--wh) * 0.19) calc(var(--wh) * 0.26);
+}
+.w-weather-icon-block {
+  display: flex;
+  align-items: center;
+  transform: rotate(calc(-1 * var(--wrot)));
+}
+.w-weather-icon {
+  font-size: calc(var(--wh) * 0.355);
+  color: var(--md-sys-color-primary);
+}
+.w-weather-temp-block {
+  display: flex;
+  align-items: baseline;
+  line-height: 1;
+  transform: rotate(calc(-1 * var(--wrot)));
+}
+.w-weather-temp {
+  font-size: calc(var(--wh) * 0.34);
+  font-weight: 300;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+ * 日历
+ * ============================================================ */
+.widget-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+}
+
+.w-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+}
+.w-cal-nav-label {
+  flex: 1;
+  text-align: center;
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+}
+.w-cal-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.w-cal-nav-btn:hover {
+  background: var(--md-sys-color-surface-container-highest);
+}
+.w-cal-nav-btn > .scloud-icon {
+  font-size: var(--scloud-icon-sm);
+}
+
+.w-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.w-cal-weekdays > span {
+  text-align: center;
+  font-size: 10px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.w-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 2px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.w-cal-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  border-radius: 50%;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+.w-cal-cell.other {
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 32%, transparent);
+}
+.w-cal-cell.today {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-weight: 600;
+}
+
+/* ============================================================
+ * 存储
+ * ============================================================ */
+.widget-storage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--scloud-space-2);
+  width: 100%;
+}
+
+.w-storage-ring {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+}
+.w-storage-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.w-storage-track,
+.w-storage-bar {
+  fill: none;
+  stroke-width: 8;
+}
+.w-storage-track {
+  stroke: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+}
+.w-storage-bar {
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.2, 0, 0, 1);
+}
+.w-storage-pct {
+  font-size: 20px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+}
+.w-storage-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  text-align: center;
+}
+.w-storage-used {
+  font-size: 24px;
+  font-weight: 300;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.w-storage-total {
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+}
+.w-storage-free {
+  margin-top: 4px;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+}
+.w-storage-empty {
+  width: 100%;
+  text-align: center;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+}
+.desktop-widget[data-size="sm"] .w-storage-ring {
+  width: 68px;
+  height: 68px;
+}
+.desktop-widget[data-size="sm"] .w-storage-pct {
+  font-size: 15px;
+}
+.desktop-widget[data-size="sm"] .w-storage-used {
+  font-size: 19px;
+}
+.desktop-widget[data-size="sm"] .w-storage-free {
+  display: none;
+}
+
+/* ============================================================
+ * 便签
+ * ============================================================ */
+.widget-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-1);
+  width: 100%;
+  height: 100%;
+}
+.w-notes-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.w-notes-head > .scloud-icon {
+  font-size: var(--scloud-icon-md);
+  color: var(--md-sys-color-primary);
+}
+.w-notes-count {
+  margin-left: auto;
+  font-size: var(--scloud-text-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.w-notes-input {
+  flex: 1;
+  width: 100%;
+  user-select: text;
+  border: none;
+  outline: none;
+  resize: none;
+  /* 覆盖 textarea 的 UA 默认白底，保持外壳质感透出 */
+  background-color: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-family: inherit;
+  font-size: var(--scloud-text-base);
+  line-height: 28px;
+  /* 横线格：与行高严格对齐，local 让格线随内容滚动 */
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 27px,
+    color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent) 27px 28px
+  );
+  background-attachment: local;
+}
+.w-notes-input::placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+}
+.desktop-widget[data-size="sm"] .w-notes-head {
+  display: none;
+}

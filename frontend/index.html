@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e293b'/%3E%3Cpath d='M9 20.5a4.5 4.5 0 0 1 .9-8.9 5.5 5.5 0 0 1 10.8-1.2 4 4 0 0 1-.7 7.9H9.5a4 4 0 0 1-.5.2z' fill='%2338bdf8'/%3E%3C/svg%3E" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      内容安全策略(CSP)——纵深防御:即使某处出现 XSS,也能限制其加载
+      外部脚本/外传数据的能力。说明:
+      - style-src 'unsafe-inline':Material Web 组件大量注入内联样式;
+      - img-src data: blob::缩略图/预览使用 data:URL 与 ObjectURL;
+      - media-src blob::音频播放器/视频预览经 ObjectURL 播放;
+      - worker-src blob::SparkMD5/大文件处理可能使用 Worker;
+      - frame-src 'self' https::为外接应用(Excalidraw/Drawio 等)预留 https iframe;
+      - connect-src 由 Vite 插件(scloud-csp)动态注入:放行公开 URL 源与
+        office 协作服务(ws/http)源,二者均从 VITE_OFFICE_URL / VITE_PUBLIC_URL
+        推导,故 index.html 不再写死域名;换环境无需改此文件;
+      - meta CSP 不支持 frame-ancestors/Reporting,如需强约束请在反代注入响应头。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="{{CSP}}"
+    />
+    <title>SCloud</title>
+    <!-- Roboto (Google Material Web) — 由 @fontsource/roboto 本地打包（见 src/main.ts），
+         不再依赖 Google Fonts 外链，内网/离线环境亦可正常渲染。 -->
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

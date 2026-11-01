@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 启动窗口背景（与 Compose M3 浅色 background 对齐，深色由主题 DayNight 侧覆盖有限，可接受） -->
+    <color name="window_background">#F8F9FA</color>
+    <!-- 自适应图标背景色（M3 primary 容器色） -->
+    <color name="ic_launcher_background">#00639B</color>
+</resources>

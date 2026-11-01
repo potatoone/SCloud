@@ -1,0 +1,73 @@
+/* ============================================================
+ * 基础重置 & 全局样式
+ * ============================================================ */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+body { font-family: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); }
+
+#app { height: 100%; }
+
+/* fullscreen / safe-area: 使用 dvh 视口单位适配移动端 */
+@supports (height: 100dvh) {
+  :root { --scloud-viewport-height: 100dvh; }
+}
+
+/* ============================================================
+ * .scloud-icon 默认样式
+ * ============================================================ */
+.scloud-icon { font-size: var(--scloud-icon-xl); line-height: 1; vertical-align: middle; display: inline-block; }
+
+/* icon-button 内字体图标居中修正：
+   Material 的 icon-button 会对 `slot="icon"` 的 ::slotted(*) 设置固定 width/height
+   （= --md-*-icon-size），字体图标必须 flex 居中字形，否则字形按 inline-block 的基线
+   排版，在圆形按钮里会偏高/偏左。
+   三种变体都要覆盖：filled / filled-tonal 此前漏了，锁屏播放键就是踩这个坑。 */
+md-icon-button .scloud-icon,
+md-filled-icon-button .scloud-icon,
+md-filled-tonal-icon-button .scloud-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* ============================================================
+ * 全局滚动条样式 — 完全隐藏
+ * ============================================================ */
+::-webkit-scrollbar { width: 0; height: 0; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; }
+* { scrollbar-width: none; scrollbar-color: transparent transparent; }
+
+/* 全局禁止文字选中，仅在输入框/编辑器/文本区域中恢复 */
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+}
+
+input, textarea, [contenteditable], .editor-content, .text-editor {
+  user-select: text;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+}
+
+::selection { background: color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent); }
+
+/* ============================================================
+ * 全局 md-switch 尺寸缩小
+ * ============================================================ */
+md-switch {
+  --md-switch-track-height: 24px;
+  --md-switch-track-width: 40px;
+  --md-switch-handle-height: 12px;
+  --md-switch-handle-width: 12px;
+  --md-switch-selected-handle-height: 18px;
+  --md-switch-selected-handle-width: 18px;
+  --md-switch-pressed-handle-height: 20px;
+  --md-switch-pressed-handle-width: 20px;
+  --md-switch-state-layer-size: 32px;
+  --md-switch-track-outline-width: 1.5px;
+}

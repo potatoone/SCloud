@@ -1,0 +1,176 @@
+/* ============================================================
+ * 模糊效果 — 开启 topbarBlur 时，为各种外层容器添加半透明 + backdrop-filter。
+ * 通过 :root.scloud-blur 全局选择器控制（由 app-shell.ts / theme-panel.ts 同步到 <html>）。
+ * 注意：backdrop-filter 不使用 CSS 变量，直接写值以避免浏览器兼容问题。
+ * ============================================================ */
+
+/* ============================================================
+ * 文件管理器容器
+ * ============================================================ */
+
+:root.scloud-blur .explorer-root {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+:root.scloud-blur .explorer-sidebar {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+:root.scloud-blur .explorer-main {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+:root.scloud-blur .explorer-navbar {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+:root.scloud-blur .explorer-toolbar {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+:root.scloud-blur .explorer-list-header {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 85%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+:root.scloud-blur .explorer-statusbar {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+:root.scloud-blur .explorer-details-panel {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+:root.scloud-blur .explorer-addressbar-wrapper {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 80%, transparent);
+}
+
+/* ============================================================
+ * 管理后台容器
+ *
+ * 卡片只有两个基类：.admin-section（区块）与 .admin-row（列表行）。
+ * 上一版这里枚举了"区块/统计/数据/日志/守护进程"五个卡片名 —— 那是 class 分裂
+ * 的连带成本：每加一种卡片就要回来补一次。现在只需维护这两个。
+ * ============================================================ */
+
+:root.scloud-blur .admin-nav {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+:root.scloud-blur .admin-section,
+:root.scloud-blur .admin-row {
+  background: color-mix(in srgb, var(--admin-card-bg, var(--md-sys-color-surface-container-low)) 82%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+/* 区块内的内嵌行 — 保持内嵌底色同样半透明 */
+:root.scloud-blur .admin-section .admin-row {
+  background: color-mix(in srgb, var(--admin-inset-bg, var(--md-sys-color-surface-container)) 82%, transparent);
+}
+
+/* ============================================================
+ * 浮动面板（position: fixed，始终浮于内容之上）
+ * ============================================================ */
+
+/* 主题 / 启动器 / 用户 / 上传 / 日历面板 + 天气卡片：开模糊时一起变毛玻璃，
+ *   半透明度与配方都跟状态栏 chrome 一致（85% + blur(24px) saturate(1.3)）。
+ *
+ *   这些面板挂在 `.scloud-panel-layer` 下（见 _components.css）。层上不能加
+ *   clip-path / mask 之类的裁剪：祖先带裁剪即构成 backdrop root，这里写的
+ *   backdrop-filter 会采不到页面背景 —— 表现就是"半透明但没有模糊"。
+ *   形状由面板自身 border-radius 提供，未开模糊时同样是这套几何，外观一致。 */
+:root.scloud-blur :is(.scloud-app-menu, .scloud-theme-panel, .scloud-user-panel, .scloud-upload-panel, .scloud-calendar-panel, .scloud-weather-card) {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 85%, transparent);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+/* 音乐面板用自己的 --music-surface（默认即 container-low，可被封面染色） */
+:root.scloud-blur .scloud-music-panel {
+  background: color-mix(in srgb, var(--music-surface) 85%, transparent);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+:root.scloud-blur .ctx-menu {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 85%, transparent);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+:root.scloud-blur .upload-panel {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 85%, transparent);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+:root.scloud-blur .props-dialog {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 85%, transparent);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+/* ============================================================
+ * 展开态球体面板（Dynamic Island 放大态）
+ * ============================================================ */
+
+/* 天气卡片内层面板 — 覆盖了外壳背景，必须同时半透明 */
+:root.scloud-blur .scloud-weather-panels {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 80%, transparent);
+}
+
+/* 天气面板激活态 — 场景底色也要半透明。
+   token 必须与基础规则一致（--weather-bg-light / --weather-bg-dark，由
+   weather-widget.ts 按当前天气写入）：此前这里引用的是一个从不存在的
+   --weather-bg，等于永远走 #FFF8E1 回退，夜间会变成浅黄。 */
+:root.scloud-blur .scloud-weather-panels.weather-active {
+  background: color-mix(in srgb, var(--weather-bg-light, #ECEFF1) 80%, transparent);
+}
+
+:root.dark .scloud-blur .scloud-weather-panels.weather-active {
+  background: color-mix(in srgb, var(--weather-bg-dark, #2b2b31) 80%, transparent);
+}
+
+
+/* ============================================================
+ * Material Web 组件 — md-menu (Shadow DOM)
+ * 通过 CSS 自定义属性控制容器背景色为半透明
+ * ============================================================ */
+
+:root.scloud-blur md-menu {
+  --md-menu-container-color: color-mix(in srgb, var(--md-sys-color-surface-container) 88%, transparent);
+}
+
+/* ============================================================
+ * 工具栏下拉菜单 & 地址栏下拉
+ * ============================================================ */
+
+:root.scloud-blur .toolbar-dropdown {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 85%, transparent);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+:root.scloud-blur .addr-dropdown {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 85%, transparent);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}

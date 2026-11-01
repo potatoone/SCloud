@@ -1,0 +1,230 @@
+/* ============================================================
+ * 状态栏 + 框选区 + 分页栏 + 排序图标 + 响应式
+ * ============================================================ */
+
+/* ============================================================
+ * 状态栏
+ * ============================================================ */
+.explorer-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 30%, transparent);
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  min-height: 28px;
+  background: var(--md-sys-color-surface);
+  flex-shrink: 0;
+}
+
+.statusbar-item-count {
+  font-size: var(--scloud-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.statusbar-space-info {
+  font-size: var(--scloud-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+ * 框选区 (rubber band)
+ * ============================================================ */
+.explorer-selection-box {
+  position: fixed;
+  border: 1px solid var(--md-sys-color-primary);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+  pointer-events: none;
+  z-index: 9999;
+  border-radius: var(--scloud-radius-sm);
+}
+
+/* ============================================================
+ * 分页栏
+ * ============================================================ */
+.explorer-pagination {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  padding: 12px;
+  align-items: center;
+}
+
+.explorer-pagination-info {
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  min-width: 60px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* 排序列图标 */
+.list-col-sort-icon {
+  font-size: 14px !important;
+  margin-left: 4px;
+}
+
+/* ============================================================
+ * 响应式 — 多级断点适配
+ * ============================================================ */
+
+/* ---- 中屏 (≤1200px)：详情面板收窄 ---- */
+@media (max-width: 1200px) {
+  .explorer-details-panel {
+    width: 240px;
+  }
+}
+
+/* ---- 中小屏 (≤1024px)：详情面板隐藏，侧边栏收窄 ---- */
+@media (max-width: 1024px) {
+  .explorer-sidebar {
+    width: 200px;
+  }
+
+  .explorer-details-panel {
+    display: none !important;
+  }
+
+  .sidebar-section-header {
+    padding: 10px 10px 4px;
+    font-size: 10px;
+  }
+
+  .sidebar-link-item,
+  .sidebar-tree-row {
+    padding: 6px 10px;
+    font-size: var(--scloud-text-sm);
+    gap: 8px;
+  }
+
+  .sidebar-item-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* ---- 平板 (≤768px)：侧边栏极窄，工具栏仅图标，列表隐藏类型/日期列 ---- */
+@media (max-width: 768px) {
+  .explorer-sidebar {
+    width: 56px;
+    padding: 8px 4px;
+  }
+
+  /* 侧边栏仅显示图标 */
+  .sidebar-section-header {
+    display: none;
+  }
+
+  .sidebar-link-item,
+  .sidebar-tree-row {
+    justify-content: center;
+    padding: 8px 0;
+    gap: 0;
+  }
+
+  .sidebar-item-label {
+    display: none;
+  }
+
+  .tree-arrow {
+    display: none;
+  }
+
+  /* 工具栏：隐藏文字仅留图标 */
+  .toolbar-btn span {
+    display: none;
+  }
+
+  .toolbar-btn {
+    padding: 6px 8px;
+    gap: 0;
+  }
+
+  .toolbar-divider {
+    margin: 0 2px;
+  }
+
+  /* 地址栏：缩短段宽度 */
+  .addr-seg-btn {
+    max-width: 80px;
+    font-size: var(--scloud-text-xs);
+  }
+
+  /* 列表：隐藏类型列和日期列 */
+  .list-col-type {
+    display: none !important;
+  }
+
+  .list-col-date {
+    display: none !important;
+  }
+
+  /* 网格视图：更紧凑 */
+  .explorer-grid-view {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .grid-icon-area {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* 导航栏更紧凑 */
+  .explorer-navbar {
+    padding: 6px 8px;
+    gap: 2px;
+  }
+
+  .explorer-toolbar {
+    padding: 4px 8px;
+    gap: 2px;
+  }
+}
+
+/* ---- 手机 (≤480px)：极简模式 ---- */
+@media (max-width: 480px) {
+  .explorer-sidebar {
+    display: none !important;
+  }
+
+  .explorer-navbar {
+    padding: 4px 6px;
+  }
+
+  .explorer-toolbar {
+    padding: 4px 6px;
+  }
+
+  .explorer-statusbar {
+    padding: 4px 8px;
+    min-height: 24px;
+  }
+
+  .statusbar-space-info {
+    display: none;
+  }
+
+  /* 网格视图：2列 */
+  .explorer-grid-view {
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .explorer-grid-item {
+    padding: 8px 6px 6px;
+  }
+
+  .grid-icon-area {
+    width: 36px;
+    height: 36px;
+  }
+}

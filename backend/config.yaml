@@ -1,0 +1,284 @@
+# ============================================================================
+# SCloud 配置文件
+# ============================================================================
+#
+# 加载优先级(高→低):
+#   1. 环境变量(SCLOUD_ 前缀,. 替换为 _)
+#   2. 本配置文件(config.yaml)
+#   3. 代码内默认值(defaults.go)
+#
+# 敏感字段(JWT 密钥、存储主密钥、数据库密码等)建议通过环境变量设置,
+# 不写入本文件。参见 .env.example。
+# ============================================================================
+
+# ---- HTTP 服务 ----
+http:
+  addr: ":8080"                          # 监听地址
+  public_url: "http://localhost:8080"     # 对外公开 URL(影响分享链接、WebDAV 地址;局域网访问填本机内网 IP 或域名)
+  trust_proxy: false                      # 反向代理部署时设为 true(信任 X-Forwarded-For)
+  max_request_body: 10485760              # 普通接口请求体上限 10MB
+  allowed_origins:                         # CORS 白名单(开发环境包含前端 Vite 端口)
+    - "http://localhost:3000"
+    - "http://localhost:8080"
+    - "http://localhost:5300"              # 移动端 Vite dev 端口(mobile/)
+    - "http://127.0.0.1:5300"              # 移动端 Vite dev(本机 IP 访问)
+    - "https://localhost"                  # Capacitor Android WebView origin(打包后)
+    # 用局域网 IP / 真机调试访问时,把下面三行换成你本机的内网地址(如 http://192.168.1.10:3000)
+    # - "http://<your-lan-ip>:3000"        # 内网经前端 Vite 端口访问
+    # - "http://<your-lan-ip>:8080"        # 内网直连后端(分享链接/WebDAV)
+    # - "http://<your-lan-ip>:5300"        # 内网经移动端 Vite 端口访问(真机调试)
+
+# ---- WebDAV 服务 ----
+webdav:
+  prefix: "/dav"          # 路由前缀,完整地址为 {public_url}/dav/{username}
+  enable_lock: true       # 是否启用 WebDAV 锁(Redis 分布式锁)
+  lock_ttl: "30m"         # 锁存活时间
+
+# ---- TLS(可选,留空走 HTTP) ----
+tls:
+  cert_file: ""           # 证书文件路径,如 /etc/scloud/cert.pem
+  key_file: ""            # 私钥文件路径,如 /etc/scloud/key.pem
+
+# ---- 数据库 ----
+db:
+  driver: "postgres"                                 # postgres | sqlite
+  dsn: "postgres://postgres@127.0.0.1:5432/scloud?sslmode=disable"
+  max_open: 25          # 最大连接数
+  max_idle: 5           # 最大空闲连接
+
+# ---- Redis ----
+redis:
+  addr: "127.0.0.1:6379"
+  password: ""           # 留空则从 SCLOUD_REDIS_PASSWORD 环境变量读。生产环境务必设置密码!
+  db: 0
+  # Redis 数据持久化目录(RDB/AOF 文件)。注意:**本键无代码消费者** —— 实际目录由
+  # start.bat 传给 redis-server 的 --dir 决定(现为 ./local-dev/runtime/redis/data)。
+  # 这里保持同值只为避免"配置与实际不一致"的误解;自己起 Redis 时请显式 --dir。
+  dir: "../local-dev/runtime/redis/data"
+
+# ---- 认证 ----
+auth:
+  # JWT 签名密钥只从环境变量 SCLOUD_AUTH_JWT_SECRET 读取(>= 32 字节随机值):
+  # 此文件中不再有 jwt_secret 字段,即使写入也会被启动时忽略。
+  # 轮换密钥会使全部已签发 token 失效,用户需重新登录。
+  access_ttl: "15m"                      # Access Token 有效期
+  refresh_ttl: "168h"                    # Refresh Token 有效期(7 天)
+  enable_register: false                 # 是否允许公开注册(默认关闭;开启后任何人可自助注册)
+  # 自助注册用户的默认存储配额(字节),0 = 不限。默认 10 GiB。
+  # 注册产生的用户角色固定为 user,不会成为管理员;管理员由 SCLOUD_BOOTSTRAP_PASSWORD
+  # 启动引导或 `scloud create-admin` 显式创建。
+  default_user_quota: 10737418240        # 10 GiB;设为 0 表示不限量
+  # 登录失败锁定期间是否允许"正确密码自解锁"。默认 false:锁定窗口内一律拒绝
+  # (含账号主人持正确密码),管理员用 POST /admin/users/:id/unlock 人工解锁。
+  unlock_on_correct_password: false
+  # 同一来源 IP 每小时的登录尝试上限(成功 + 失败都计入),0 = 关闭。
+  # 登录成功对 per-IP 失败计数只衰减不清零(防"猜几次+自己登录一次"的喷洒),
+  # 本计数器成功也不重置,给单 IP 总猜测量设天花板。需按出口并发用户数估算,
+  # NAT 出口下过小会误伤正常用户,故默认关闭。环境变量 SCLOUD_AUTH_LOGIN_IP_HOURLY_CAP。
+  login_ip_hourly_cap: 0
+
+# ---- 存储后端 ----
+storage:
+  # ---- 用户空间 ----
+  - id: personal
+    name: "用户空间"
+    driver: local
+    config:
+      # 相对 backend/ 工作目录。所有本机产物集中在 local-dev/:
+      #   local-dev/runtime/  = 中间件二进制与数据(可删,重建即恢复)
+      #   local-dev/storage/  = 用户文件(blobs),**删除不可恢复**
+      path: "../local-dev/storage/personal"
+  # ---- 共享空间 ----
+  - id: shared
+    name: "共享空间"
+    driver: local
+    config:
+      path: "../local-dev/storage/shared"
+  # ---- 回收站 ----
+  - id: recycle
+    name: "回收站"
+    driver: local
+    config:
+      path: "../local-dev/storage/recycle"
+  #
+  # ---- S3/OSS 后端示例 ----
+  # - id: personal
+  #   name: "用户空间"
+  #   driver: s3
+  #   config:
+  #     endpoint: "https://s3.example.com"
+  #     bucket: "scloud-personal"
+  #     region: "us-east-1"
+  #     accessKey: ""                      # 敏感,通过管理后台设置(加密存库)
+  #     secretKey: ""
+  # - id: shared
+  #   name: "共享空间"
+  #   driver: s3
+  #   config:
+  #     endpoint: "https://s3.example.com"
+  #     bucket: "scloud-shared"
+  #     region: "us-east-1"
+  #     accessKey: ""
+  #     secretKey: ""
+  # - id: recycle
+  #   name: "回收站"
+  #   driver: s3
+  #   config:
+  #     endpoint: "https://s3.example.com"
+  #     bucket: "scloud-recycle"
+  #     region: "us-east-1"
+  #     accessKey: ""
+  #     secretKey: ""
+
+# ---- 上传 ----
+upload:
+  max_file_size: 1073741824             # 最大文件大小 1GB,0 = 不限
+  chunk_size: 5242880                    # 分片大小 5MB
+  # 上传会话与分片位图的存活时长。默认 24h,与孤儿会话扫描器
+  # (OrphanScanner)的 cutoff 对齐 —— 小于 24h 时会话 key 会先过期,
+  # 扫描器再也扫不到它,放弃的上传既不清理分片也不返还预扣配额。
+  session_ttl: "24h"
+
+# ---- 预览/缩略图/病毒扫描 ----
+preview:
+  max_text_size: 5242880                 # 文本编辑上限 5MB
+  thumb_size: 256                        # 缩略图短边像素
+  enable_vid_trans: false                # 是否启用视频转码(需 ffmpeg)
+  clamav_addr: ""                       # ClamAV 地址,如 127.0.0.1:3310,空则不扫描
+
+# ---- 自研 office 协作服务 ----
+# office 服务(office/ 目录,Node)独立部署:转换/协作/自动保存。
+# base_url 为空表示未部署,协作会话端点返回 503。
+# 内部共享密钥只从环境变量 SCLOUD_OFFICE_SECRET 读(与 office 服务一致)。
+office:
+  base_url: ""                           # 如 http://localhost:8200
+
+# ---- 版本控制 ----
+# enabled 与 whitelist_ext 的默认值见 internal/config/defaults.go(已启用,
+# 且白名单含 swd/sxl/spt)。本文件若显式写出配置,优先级高于代码默认值 ——
+# 曾出现"默认值已改为 true、本文件仍为 false 且白名单缺自研 office 格式",
+# 导致全新部署开箱即用就没有版本控制(R8 P2-1)。改默认值时务必同步此处。
+versioning:
+  enabled: true                          # 是否启用文件版本控制
+  whitelist_ext:                         # 启用版本保存的扩展名
+    - md
+    - txt
+    - py
+    - js
+    - ts
+    - go
+    - json
+    - yaml
+    - xml
+    - sql
+    - sh
+    - conf
+    - swd                                 # 自研文档(最需要版本兜底的二进制容器)
+    - sxl                                 # 自研表格
+    - spt                                 # 自研演示
+  max_per_node: 5                        # 每节点最多保留版本数
+  # 版本过期清理不在主进程,由独立扫描器按 scanner.version_ttl_hours 执行。
+
+# ---- OAuth(默认不启用) ----
+oauth:
+  providers: []
+  # 示例:
+  # - id: github
+  #   name: "GitHub"
+  #   client_id: "your-client-id"
+  #   client_secret: ""        # 通过 SCLOUD_OAUTH_GITHUB_SECRET 设置
+  #   redirect_uri: "http://localhost:8080/api/v1/auth/oauth/github/callback"
+  #   auth_url: "https://github.com/login/oauth/authorize"
+  #   token_url: "https://github.com/login/oauth/access_token"
+  #   user_info_url: "https://api.github.com/user"
+  #   scopes: ["read:user"]
+  #   map_field: "username"
+  #   enabled: true
+
+# ---- 组织同步(默认不启用) ----
+org_sync:
+  enabled: false
+  driver: "api"             # ldap | scim | api
+  interval: "1h"            # 同步周期
+  default_dept_path: "/dept/imported"
+  auto_create_user: false
+  default_role: "user"
+  default_quota: 0          # 0 = 不限
+  # ldap:
+  #   url: "ldap://host:389"
+  #   bind_dn: "cn=admin,dc=example,dc=com"
+  #   bind_password: ""      # 通过 SCLOUD_LDAP_BIND_PASSWORD 设置
+  #   base_dn: "dc=example,dc=com"
+  #   user_filter: "(objectClass=person)"
+  #   group_filter: "(objectClass=group)"
+  #   user_attr_map:
+  #     uid: username
+  #     mail: email
+  #     cn: nickname
+  #   group_attr: cn
+  #   member_attr: memberUid
+  #   tls: false
+  # scim:
+  #   endpoint: "https://idp.example.com/scim/v2"
+  #   bearer_token: ""       # 通过 SCLOUD_SCIM_TOKEN 设置
+  # api:
+  #   users_url: "https://hr.example.com/api/users"
+  #   groups_url: "https://hr.example.com/api/groups"
+  #   bearer_token: ""
+
+# ---- 日志 ----
+log:
+  level: "info"            # debug | info | warn | error
+  format: "json"           # json | console
+
+# ---- 独立扫描器(scloud-scanner 进程) ----
+scanner:
+  enabled: true             # 启用回收站/版本/导出文件自动清理
+  interval: "6h"           # 扫描周期
+  http_addr: "127.0.0.1:8091"  # HTTP API 地址(默认回环;跨机部署显式指定)
+  recycle_expire_days: 30  # 回收站过期天数
+  version_max_per_node: 5  # 每节点最大版本数
+  version_ttl_hours: 0     # 版本 TTL,0 = 不限
+  batch_size: 500          # 每批扫描条数
+  dry_run: false           # 只扫描不删除(调试用)
+  # 病毒隔离副本(.quarantine/<nodeID> 与其 .json 记录)保留天数,到期清除。
+  # 审计留痕不在这里 —— 安全日志 sc_security_logs(action=virus_quarantine)长期保留。
+  # 要长期留存样本就调大此项;实现会钳到至少 24h,填 0 不会立刻删除。
+  quarantine_retention_days: 30
+
+# ---- 独立统计器(scloud-stats 进程) ----
+stats:
+  enabled: true
+  interval: "1h"            # 主轮询周期
+  http_addr: "127.0.0.1:8092"  # HTTP API 地址(默认回环;跨机部署显式指定)
+  user_interval: "1h"
+  storage_interval: "1h"
+  file_type_interval: "6h"
+  system_interval: "1h"
+  trend_interval: "1h"      # 趋势图数据(管理后台"近 N 天趋势")
+  batch_size: 100
+  dry_run: false
+
+# ---- 独立索引服务(scloud-indexer 进程) ----
+indexer:
+  enabled: true
+  driver: "meilisearch"     # meilisearch | elasticsearch
+  dsn: "http://localhost:7700"
+  api_key: ""               # Meilisearch API Key
+  index_name: "scloud_nodes"
+  listen_addr: "127.0.0.1:8090"  # 搜索 API 地址(默认回环;跨机部署显式指定)
+  sync_interval: "30s"      # 增量同步间隔
+  batch_size: 500
+  full_reindex_on_start: false
+
+# ---- 邮件通知(默认不启用) ----
+notification:
+  email_enabled: false
+  smtp_host: ""           # 如 smtp.gmail.com
+  smtp_port: 587          # 587(STARTTLS) / 465(SSL)
+  smtp_from: ""           # 发件人邮箱
+  smtp_user: ""           # 发件人用户名(通常等于 smtp_from)
+  smtp_password: ""       # 通过 SCLOUD_NOTIFICATION_SMTP_PASSWORD 或 SCLOUD_SMTP_PASSWORD 设置
+  smtp_tls: true           # STARTTLS
+  smtp_ssl: false           # SSL(端口 465 时通常为 true)
+  sender_name: "SCloud"   # 邮件签名名称

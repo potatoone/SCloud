@@ -1,0 +1,2767 @@
+/* ============================================================
+ * 编辑器页 — 文本编辑（CodeMirror 6）/ Markdown 预览 / 文档预览
+ * ============================================================ */
+
+/* ---------- 语法着色色板（内容语义色，固定色板，明暗两套） ----------
+ * 同时服务于：CM6 高亮（lib/codemirror.ts 的 HighlightStyle）
+ * 与 md 预览代码块（markdown-it + highlight.js） */
+:root {
+  --scloud-syn-keyword: #8250df;
+  --scloud-syn-string: #0a7d33;
+  --scloud-syn-number: #b35900;
+  --scloud-syn-comment: #6e7781;
+  --scloud-syn-function: #0550ae;
+  --scloud-syn-type: #953800;
+  --scloud-syn-variable: #953800;
+  --scloud-syn-constant: #0550ae;
+  --scloud-syn-operator: #cf222e;
+  --scloud-syn-link: #0969da;
+}
+
+:root.dark {
+  --scloud-syn-keyword: #d2a8ff;
+  --scloud-syn-string: #7ee787;
+  --scloud-syn-number: #ffa657;
+  --scloud-syn-comment: #8b949e;
+  --scloud-syn-function: #79c0ff;
+  --scloud-syn-type: #e3b341;
+  --scloud-syn-variable: #ffa657;
+  --scloud-syn-constant: #79c0ff;
+  --scloud-syn-operator: #ff7b72;
+  --scloud-syn-link: #58a6ff;
+}
+
+/* ---------- 编辑器顶栏（统一规格：按钮 28px 高、图标 16px、字号 12px） ----------
+ * 文本 / md / swd / sxl / spt 共用同一 toolbar，两栏结构（见 components/editor-toolbar.ts）：
+ *   .scloud-editor-fmt     左栏格式区：按功能用 .scloud-editor-sep 分组；
+ *                          宽度不足时组内换行成第二行（双栏，最多两行）
+ *   .scloud-editor-actions 右栏操作区：下载 / 模式切换 / 保存 / 收起工具栏，
+ *                          固定不换行、始终靠右
+ * Material 按钮与紧凑图标按钮（.x-icon-btn）的尺寸、圆角、交互样式都在此统一 */
+.scloud-editor-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  flex-shrink: 0;
+  /* 左右只留一点内边距：首尾按钮贴近工具栏两端 */
+  padding: var(--scloud-space-1) var(--scloud-space-1);
+  border-bottom: 1px solid var(--md-sys-color-surface-container-highest);
+}
+
+/* 左栏关键功能区：保存（圆形）/ 撤销 / 重做 / 打印 / 导出，固定不换行 */
+.scloud-editor-keys {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.scloud-editor-keys:empty {
+  display: none;
+}
+
+/* 区与区之间的分隔线（仅在两侧都有内容时）：与组内工具分隔线（.scloud-editor-sep）
+   同款 —— 1px × 18px、垂直居中、浅色，两侧各留 4px 呼吸感；
+   不再是从顶到底的通栏竖线（容器 border-right） */
+.scloud-editor-keys:not(:empty)::after,
+.scloud-editor-fmt:not(:empty) + .scloud-editor-actions::before {
+  content: '';
+  flex-shrink: 0;
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--scloud-space-1);
+  background: var(--md-sys-color-outline-variant);
+}
+
+/* 中栏格式区：宽度不足时自身换行（双栏），不挤压关键功能与操作区 */
+.scloud-editor-fmt {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 2px;
+  row-gap: 2px;
+  /* 最多两行（28px × 2 + 行距）：按钮更多时也不会无限增高 */
+  max-height: 58px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* 空格式区（纯文本编辑器）不占位，也不显示分区线 */
+.scloud-editor-fmt:empty {
+  display: none;
+}
+
+/* 保存：图标按钮（无文字；尺寸与圆角与工具栏其它控件统一 28px/radius-sm；
+   默认不填充底色，与其它工具按钮一致，只在悬停时给底色反馈） */
+.scloud-editor-save {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--scloud-radius-sm);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.scloud-editor-save:hover:not([disabled]) {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-editor-save[disabled] {
+  color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 45%, transparent);
+  cursor: default;
+}
+
+.scloud-editor-save .scloud-icon {
+  font-size: 16px;
+}
+
+/* 格式组容器（md 的 .scloud-editor-mdbar 与 doc/sheet/slide 的格式组）：
+   组内即可换行，组与组之间留出间距 */
+.scloud-editor-fmt > * {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  row-gap: 2px;
+  min-width: 0;
+}
+
+.scloud-editor-fmt > * + * {
+  margin-left: var(--scloud-space-2);
+}
+
+/* 右栏操作区：固定不换行、靠右（margin-left:auto 在格式区为空时同样靠右） */
+.scloud-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* 分组细线：固定 18px、垂直居中，在格式组与顶栏两种容器里观感一致 */
+.scloud-editor-sep {
+  flex-shrink: 0;
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--md-sys-color-outline-variant);
+}
+
+/* ---------- 格式区自动收纳（档位由 installToolbarAutoFit 按实测宽度设置） ----------
+ * data-fit 越大收得越多：1 收优先级 3，2 再收优先级 2，3 再收优先级 1；
+ * 优先级 0（主要格式）永不收。档位是逐级试出来的（见 components/editor-toolbar.ts），
+ * 所以这里没有任何宽度断点。 */
+.scloud-editor-toolbar[data-fit='1'] .scloud-editor-fmt [data-toolbar-priority='3'],
+.scloud-editor-toolbar[data-fit='2'] .scloud-editor-fmt [data-toolbar-priority='2'],
+.scloud-editor-toolbar[data-fit='2'] .scloud-editor-fmt [data-toolbar-priority='3'],
+.scloud-editor-toolbar[data-fit='3'] .scloud-editor-fmt [data-toolbar-priority='1'],
+.scloud-editor-toolbar[data-fit='3'] .scloud-editor-fmt [data-toolbar-priority='2'],
+.scloud-editor-toolbar[data-fit='3'] .scloud-editor-fmt [data-toolbar-priority='3'],
+/* 手动收起（工具栏右侧按钮，状态持久化）：只留优先级 0，与自动档位自然叠加 */
+.scloud-editor-toolbar.collapsed .scloud-editor-fmt [data-toolbar-priority='1'],
+.scloud-editor-toolbar.collapsed .scloud-editor-fmt [data-toolbar-priority='2'],
+.scloud-editor-toolbar.collapsed .scloud-editor-fmt [data-toolbar-priority='3'] {
+  display: none;
+}
+
+.scloud-editor-toolbar md-icon-button {
+  --md-icon-button-state-layer-width: 28px;
+  --md-icon-button-state-layer-height: 28px;
+}
+
+.scloud-editor-toolbar md-icon-button .scloud-icon {
+  font-size: 16px;
+}
+
+.scloud-editor-toolbar md-text-button {
+  --md-text-button-container-height: 28px;
+  --md-text-button-label-text-size: var(--scloud-text-sm);
+}
+
+.scloud-editor-toolbar md-filled-button {
+  --md-filled-button-container-height: 28px;
+  --md-filled-button-label-text-size: var(--scloud-text-sm);
+}
+
+.scloud-editor-toolbar md-text-button .scloud-icon,
+.scloud-editor-toolbar md-filled-button .scloud-icon {
+  font-size: 16px;
+}
+
+.scloud-editor-toolbar md-outlined-segmented-button {
+  /* 按钮宿主未消费 container-height token，需直接设 host 高度（内部按钮 flex:1 跟随）；
+     24px 比工具栏 28px 图标按钮薄一档，文字开关更轻量 */
+  height: 24px;
+  --md-outlined-segmented-button-label-text-size: var(--scloud-text-sm);
+  --md-outlined-segmented-button-icon-size: 16px;
+}
+
+/* 分段按钮组：内部 grid 高度取 container-height token（默认 40px），
+   token 与宿主高度一并压到 24px，保持组块与按钮同高、垂直居中不歪 */
+.scloud-editor-toolbar md-outlined-segmented-button-set {
+  height: 24px;
+  --md-outlined-segmented-button-container-height: 24px;
+}
+
+/* .scloud-icon 的文档级默认字号（24px）优先级高于组件内 ::slotted 的 icon-size，
+   必须显式缩小，否则图标溢出并把按钮撑高 */
+.scloud-editor-toolbar md-outlined-segmented-button .scloud-icon {
+  font-size: 16px;
+  position: relative;
+  top: -2px; /* 图标沿行框基线排版比按钮中线略低，做视觉补偿 */
+}
+
+/* 顶栏内紧凑图标按钮（md 格式栏 / doc / sheet / slide 格式组）统一交互样式 */
+.scloud-editor-toolbar .x-icon-btn {
+  color: var(--md-sys-color-on-surface-variant);
+  border-radius: var(--scloud-radius-sm);
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.scloud-editor-toolbar .x-icon-btn:hover {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ---------- 编辑器内容布局（md 三模式：编辑 / 分屏 / 预览） ---------- */
+
+.scloud-editor-content {
+  /* 父级 editorArea 为非 flex 的 block 容器，需要显式撑满其高度，
+     否则 CM6/预览的 height:100% 链断裂（编辑器会被内容撑高而非内部滚动） */
+  height: 100%;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.scloud-editor-pane {
+  flex: 1 1 50%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 非 md：单个面板占满 */
+.scloud-editor-content:not([data-mode]) .scloud-editor-pane {
+  flex: 1 1 100%;
+}
+
+.scloud-editor-content[data-mode='edit'] .scloud-md-preview {
+  display: none;
+}
+
+.scloud-editor-content[data-mode='edit'] .scloud-editor-pane:first-child {
+  flex: 1 1 100%;
+}
+
+.scloud-editor-content[data-mode='preview'] .scloud-editor-pane:not(.scloud-md-preview) {
+  display: none;
+}
+
+.scloud-editor-content[data-mode='preview'] .scloud-md-preview {
+  flex: 1 1 100%;
+}
+
+.scloud-editor-content[data-mode='split'] .scloud-md-preview {
+  border-left: 1px solid var(--md-sys-color-surface-container-highest);
+}
+
+/* ---------- 滚动条：编辑器与预览恢复常显滚动条 ----------
+ * 全局在 _base.css 中隐藏了滚动条（webkit 伪元素 + 标准属性双隐藏），
+ * 编辑器需要滚动条来感知文档位置与拖动浏览。
+ * 分工：Chromium 走 ::-webkit-scrollbar（经典常显、主题色、hover 反馈）；
+ * Firefox 走标准 scrollbar-width/color（@supports 门控）。 */
+
+.scloud-editor-pane .cm-scroller,
+.scloud-md-preview {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.scloud-editor-pane .cm-scroller::-webkit-scrollbar,
+.scloud-md-preview::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.scloud-editor-pane .cm-scroller::-webkit-scrollbar-track,
+.scloud-md-preview::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scloud-editor-pane .cm-scroller::-webkit-scrollbar-thumb,
+.scloud-md-preview::-webkit-scrollbar-thumb {
+  background: var(--md-sys-color-outline-variant);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.scloud-editor-pane .cm-scroller::-webkit-scrollbar-thumb:hover,
+.scloud-md-preview::-webkit-scrollbar-thumb:hover {
+  background: var(--md-sys-color-outline);
+  background-clip: padding-box;
+}
+
+/* Firefox：细滚动条 + 主题色 */
+@supports (-moz-appearance: none) {
+  .scloud-editor-pane .cm-scroller,
+  .scloud-md-preview {
+    scrollbar-width: thin;
+    scrollbar-color: var(--md-sys-color-outline-variant) transparent;
+  }
+}
+
+/* ---------- Markdown 预览（所见即所得视图） ---------- */
+
+.scloud-md-preview {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--scloud-space-6) var(--scloud-space-6) var(--scloud-space-8);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-md);
+  line-height: 1.75;
+  word-wrap: break-word;
+}
+
+.scloud-md-preview > :first-child {
+  margin-top: 0;
+}
+
+.scloud-md-preview h1,
+.scloud-md-preview h2,
+.scloud-md-preview h3,
+.scloud-md-preview h4,
+.scloud-md-preview h5,
+.scloud-md-preview h6 {
+  margin: 1.4em 0 0.6em;
+  line-height: 1.35;
+  font-weight: 650;
+}
+
+.scloud-md-preview h1 {
+  font-size: 1.7em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.scloud-md-preview h2 {
+  font-size: 1.4em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.scloud-md-preview h3 { font-size: 1.2em; }
+.scloud-md-preview h4 { font-size: 1.05em; }
+
+.scloud-md-preview p {
+  margin: 0.7em 0;
+}
+
+.scloud-md-preview a {
+  color: var(--md-sys-color-primary);
+  text-decoration: none;
+}
+
+.scloud-md-preview a:hover {
+  text-decoration: underline;
+}
+
+.scloud-md-preview strong {
+  font-weight: 650;
+}
+
+.scloud-md-preview ul,
+.scloud-md-preview ol {
+  margin: 0.7em 0;
+  padding-left: 1.6em;
+}
+
+.scloud-md-preview li + li {
+  margin-top: 0.25em;
+}
+
+.scloud-md-preview li > input[type='checkbox'] {
+  margin-right: 0.4em;
+}
+
+/* 内联代码 */
+.scloud-md-preview code {
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--md-sys-color-surface-container-high);
+  border-radius: var(--scloud-radius-sm);
+  padding: 0.15em 0.4em;
+}
+
+/* 代码块 */
+.scloud-md-preview pre {
+  margin: 0.9em 0;
+  padding: var(--scloud-space-3) var(--scloud-space-4);
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid var(--md-sys-color-surface-container-highest);
+  border-radius: var(--scloud-radius-lg);
+  overflow-x: auto;
+  line-height: 1.6;
+}
+
+.scloud-md-preview pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 0.86em;
+}
+
+/* 引用块 */
+.scloud-md-preview blockquote {
+  margin: 0.9em 0;
+  padding: 0.1em 1em;
+  border-left: 3px solid var(--md-sys-color-primary);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 5%, transparent);
+  border-radius: 0 var(--scloud-radius-sm) var(--scloud-radius-sm) 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-md-preview blockquote > :first-child { margin-top: 0.5em; }
+.scloud-md-preview blockquote > :last-child { margin-bottom: 0.5em; }
+
+/* 表格 */
+.scloud-md-preview table {
+  margin: 0.9em 0;
+  border-collapse: collapse;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.scloud-md-preview th,
+.scloud-md-preview td {
+  border: 1px solid var(--md-sys-color-outline-variant);
+  padding: 0.4em 0.8em;
+}
+
+.scloud-md-preview th {
+  background: var(--md-sys-color-surface-container-high);
+  font-weight: 600;
+}
+
+.scloud-md-preview tr:nth-child(2n) td {
+  background: var(--md-sys-color-surface-container);
+}
+
+/* 分隔线 / 图片 */
+.scloud-md-preview hr {
+  margin: 1.4em 0;
+  border: none;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.scloud-md-preview img {
+  max-width: 100%;
+  border-radius: var(--scloud-radius-md);
+}
+
+/* ---------- md 预览代码块：hljs 输出 → 语法色板 ---------- */
+
+.scloud-md-preview .hljs-keyword,
+.scloud-md-preview .hljs-selector-tag,
+.scloud-md-preview .hljs-built_in {
+  color: var(--scloud-syn-keyword);
+}
+
+.scloud-md-preview .hljs-string,
+.scloud-md-preview .hljs-regexp {
+  color: var(--scloud-syn-string);
+}
+
+.scloud-md-preview .hljs-number,
+.scloud-md-preview .hljs-literal {
+  color: var(--scloud-syn-number);
+}
+
+.scloud-md-preview .hljs-comment,
+.scloud-md-preview .hljs-quote {
+  color: var(--scloud-syn-comment);
+  font-style: italic;
+}
+
+.scloud-md-preview .hljs-title,
+.scloud-md-preview .hljs-name,
+.scloud-md-preview .hljs-section {
+  color: var(--scloud-syn-function);
+}
+
+.scloud-md-preview .hljs-type,
+.scloud-md-preview .hljs-title.class_,
+.scloud-md-preview .hljs-attr,
+.scloud-md-preview .hljs-attribute {
+  color: var(--scloud-syn-type);
+}
+
+.scloud-md-preview .hljs-variable,
+.scloud-md-preview .hljs-template-variable,
+.scloud-md-preview .hljs-params {
+  color: var(--scloud-syn-variable);
+}
+
+.scloud-md-preview .hljs-operator,
+.scloud-md-preview .hljs-symbol,
+.scloud-md-preview .hljs-bullet {
+  color: var(--scloud-syn-operator);
+}
+
+.scloud-md-preview .hljs-meta,
+.scloud-md-preview .hljs-comment .hljs-doctag {
+  color: var(--scloud-syn-comment);
+}
+
+.scloud-md-preview .hljs-tag {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-md-preview .hljs-link {
+  color: var(--scloud-syn-link);
+}
+
+/* ---------- md 格式按钮组 ----------
+ * 已与顶栏合并为同一栏：自身不带边框/底色/内边距，
+ * 仅承担按钮排布与分组，视觉由 .scloud-editor-toolbar 承担 */
+
+.scloud-editor-mdbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* 分隔线统一定义在 .scloud-editor-toolbar 段（.scloud-editor-sep），此处不再重复 */
+
+/* ---------- Markdown 实时渲染（编辑区内直接呈现渲染样式） ---------- */
+
+/* 语法标记符（# * ` ~~ []() >）淡化：保留可编辑性，弱化视觉 */
+.cm-md-dim {
+  opacity: 0.38;
+  font-size: 0.92em;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  background: transparent !important;
+  text-decoration: none !important;
+}
+
+.cm-md-h1 { font-size: 1.7em; font-weight: 700; }
+.cm-md-h2 { font-size: 1.4em; font-weight: 700; }
+.cm-md-h3 { font-size: 1.2em; font-weight: 650; }
+.cm-md-h4 { font-size: 1.08em; font-weight: 650; }
+.cm-md-h5 { font-size: 1em; font-weight: 650; }
+.cm-md-h6 { font-size: 0.95em; font-weight: 650; }
+
+.cm-md-strong { font-weight: 700; }
+.cm-md-em { font-style: italic; }
+.cm-md-strike { text-decoration: line-through; }
+
+.cm-md-inline-code {
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--md-sys-color-surface-container-high);
+  border-radius: var(--scloud-radius-sm);
+  padding: 0.1em 0.35em;
+}
+
+/* 围栏代码块整块底色 */
+.cm-md-code {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 80%, transparent);
+  border-radius: var(--scloud-radius-sm);
+}
+
+/* 引用行：左侧主色竖条 */
+.cm-md-quote-line {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 5%, transparent);
+  box-shadow: inset 3px 0 0 0 var(--md-sys-color-primary);
+}
+
+.cm-md-link {
+  color: var(--md-sys-color-primary);
+  text-decoration: underline;
+}
+
+.cm-md-url {
+  opacity: 0.5;
+  font-size: 0.85em;
+}
+
+.cm-md-hr {
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+/* ---------- office 文档画布底色 ----------
+ * word 纸张：白色（亮色）/ 主题 surface（暗色）；纸张外围与页缝：跟随主题
+ * surface-container（亮暗皆主题色，即最初外观）。
+ * 表格网格/单元格：固定中性白；坐标轴（行列头）：主题 surface-container。
+ * 暗色沿用主题深色表面，保持暗色下的可读性不变。 */
+:root {
+  --scloud-office-canvas: #ffffff;
+  --scloud-office-paper: #ffffff;
+}
+:root.dark {
+  --scloud-office-canvas: var(--md-sys-color-surface);
+  --scloud-office-paper: var(--md-sys-color-surface);
+}
+
+/* ---------- docx 预览滚动容器 ---------- */
+
+.scloud-docx-scroll {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background: var(--md-sys-color-surface-container);
+}
+
+/* docx-preview 生成的灰色包裹层 → 文档外围留白，页与页之间留白 */
+.scloud-docx-scroll .docx-wrapper {
+  background: var(--md-sys-color-surface-container) !important;
+  padding: var(--scloud-space-6) var(--scloud-space-4) !important;
+}
+
+/* 文档纸张：加圆角与轻阴影，贴合应用视觉 */
+.scloud-docx-scroll .docx-wrapper > section.docx {
+  border-radius: var(--scloud-radius-sm);
+  box-shadow: var(--scloud-shadow-sm);
+}
+
+/* ---------- pdf 预览（浏览器内置查看器） ---------- */
+
+.scloud-pdf-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+  background: var(--md-sys-color-surface-container);
+}
+
+/* ---------- swd 自研文档编辑器（ProseMirror） ---------- */
+
+/* 编辑器标题（双击可重命名） */
+.scloud-editor-title { cursor: text; }
+.scloud-editor-title-input {
+  min-width: 180px;
+  font-weight: 600;
+  font-size: var(--scloud-text-sm);
+  padding: 2px 6px;
+  border: 1px solid var(--md-sys-color-primary);
+  border-radius: 6px;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  outline: none;
+}
+
+.scloud-swd-wrap {
+  /* 外壳（.scloud-office-shell）内撑满剩余高度，底部留给状态栏 */
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+  background: var(--md-sys-color-surface-container);
+  display: flex;
+  position: relative;
+  /* safe center：纸带比视口宽时不会把左侧内容推到不可滚动区域
+     （普通 center 会有这个已知问题）；align-items 让纸带在竖直方向也居中，
+     视口比一页高时上下留白均分，而不是全部堆在下方。 */
+  justify-content: safe center;
+  align-items: safe center;
+  padding: var(--scloud-space-6) var(--scloud-space-4);
+}
+
+/* 纸张：单页 / 双列两种模式共用同一套盒模型，只有分栏与高度不同。
+   纸张尺寸与页边距由 JS 按 doc.attrs.page 写入 contentWrap 上的 CSS 变量
+   （默认 A4 纵向 794×1123px，页边距 96/120px；见 page-model.ts）。
+   模式由 data-view 切换（doc-editor 的 applyColumnVars 写入）。 */
+.scloud-swd-editor {
+  box-sizing: border-box;
+  position: relative;
+  max-width: none;
+  /*
+  * flex: none = flex-shrink:0。**这一条是多栏分页能成立的前提，不能省。**
+  *
+  * contentWrap 是 `display:flex` + `overflow:auto` 的滚动容器，纸带是它的 flex item。
+  * flex-shrink 默认 1：纸带一旦比容器宽（双列模式下 2 页就比多数窗口宽），flex
+  * 算法会把它挤回容器宽度，`width: var(--swd-strip-w)` 写多少都不生效。
+  *
+  * 被挤后多栏容器的内容宽变了，浏览器重算栏数/栏宽，而纸带底纹的周期是写死的
+  * pageW + G —— 栏位与纸带不再对齐，表现为"内容落到纸上错位、页边界对不齐"，
+  * 且缩放越大越糟（纸带越宽越容易被挤）。必须禁止收缩：纸带比容器宽时应当由
+  * contentWrap 横向滚动来让位，而不是压缩纸面。
+  */
+  flex: none;
+  padding: var(--swd-pad-top, 96px) var(--swd-pad-right, 120px)
+    var(--swd-pad-bottom, 96px) var(--swd-pad-left, 120px);
+}
+
+/* 模式 A：单页（默认）——纵向分页。
+   容器不分栏、内容连续向下流；页边界由 JS 实测内容高度后叠灰条画出
+   （doc-editor 的 rebuildPages）。CSS 多栏只能横向分页，纵向分页只能这样做。 */
+.scloud-swd-editor[data-view='page'] {
+  width: var(--swd-page-w, 794px);
+  height: auto;
+  min-height: var(--swd-page-h, 1123px);
+  background: var(--scloud-office-paper);
+  border-radius: var(--scloud-radius-sm);
+  box-shadow: var(--scloud-shadow-sm);
+}
+
+/* 模式 B：双列——真实 CSS 多栏，两页并排。
+   栏宽 = 一页正文宽；栏高由 height 减去上下页边距得出 = 一页正文高；内容逐栏横向
+   流到下一页。用 column-width（而非 column-count）：后者会**固定**栏数，内容超出后
+   是溢出而不是继续分页。 */
+.scloud-swd-editor[data-view='columns'] {
+  width: var(--swd-strip-w, var(--swd-page-w, 794px));
+  height: var(--swd-page-h, 1123px);
+  column-width: var(--swd-col-w, 554px);
+  column-gap: var(--swd-col-gap, 268px);
+  column-fill: auto;
+  /*
+  * 白纸底纹：以「页宽 + 页间隙」为周期横向平铺。用 background-size + repeat-x
+  * 而不是只画在容器内，是为了让**横向溢出到滚动区的后续页也有白纸**（容器背景
+  * 只覆盖自身宽度）。background-position 必须是 0：白纸从**页的左边缘**起算，
+  * 正文再由容器 padding 内缩一个 padL；若按 padL 偏移，正文会紧贴白纸左边缘。
+  * 纯白纸 + 灰色页间隙，不描边：描边会跟着 CSS zoom 一起缩放，低缩放下被抗锯齿
+  * 抹掉、厚描边又显得像表格边框，两页之间靠灰缝本身就足以区分。
+  */
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--scloud-office-paper) 0 var(--swd-page-w, 794px),
+    var(--md-sys-color-surface-container) var(--swd-page-w, 794px)
+      calc(var(--swd-page-w, 794px) + var(--swd-page-gap, 40px))
+  );
+  background-size: calc(var(--swd-page-w, 794px) + var(--swd-page-gap, 40px)) 100%;
+  background-repeat: repeat-x;
+  background-position: 0 0;
+  background-origin: padding-box;
+  background-clip: padding-box;
+}
+
+/* ProseMirror 内容排版（导入的 docx 样式近似呈现） */
+.scloud-swd-editor .ProseMirror {
+  outline: none;
+  /* 不能给 min-height：多栏下每个栏片段都会被它撑开，空文档首栏会溢出。
+     空文档的单页高度由外层纸带提供（双列 = height:pageH，单页 = min-height:pageH）。 */
+  min-height: 0;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--md-sys-color-on-surface);
+  word-break: break-word;
+}
+.scloud-swd-editor h1 { font-size: 1.9em; font-weight: 600; margin: 0.9em 0 0.5em; }
+.scloud-swd-editor h2 { font-size: 1.55em; font-weight: 600; margin: 0.8em 0 0.45em; }
+.scloud-swd-editor h3 { font-size: 1.3em; font-weight: 600; margin: 0.7em 0 0.4em; }
+.scloud-swd-editor h4 { font-size: 1.15em; font-weight: 600; margin: 0.6em 0 0.35em; }
+.scloud-swd-editor h5 { font-size: 1.05em; font-weight: 600; margin: 0.6em 0 0.3em; }
+.scloud-swd-editor h6 { font-size: 1em; font-weight: 600; margin: 0.6em 0 0.3em; }
+.scloud-swd-editor p { margin: 0.45em 0; }
+.scloud-swd-editor ul,
+.scloud-swd-editor ol { margin: 0.45em 0; padding-left: 1.7em; }
+.scloud-swd-editor li > p { margin: 0.15em 0; }
+.scloud-swd-editor a { color: var(--md-sys-color-primary); }
+.scloud-swd-editor hr { border: none; border-top: 1px solid var(--md-sys-color-outline-variant); margin: 1em 0; }
+
+/* 分页符：编辑态显示为虚线分隔，并把内容推到下一栏（= 下一页）；
+   打印 / 导出 PDF 时才换成真正的 page 断点。 */
+.scloud-swd-editor .swd-page-break {
+  margin: 6px 0;
+  border-top: 1px dashed var(--md-sys-color-outline-variant);
+  page-break-after: always;
+}
+/* 多栏模式下分页符才真的把内容推到下一栏（"下一页"= 下一栏）；单页模式没有分栏，
+   由 doc-editor 的 rebuildPages 实测分页符位置强制提前断页 */
+.scloud-swd-editor[data-view='columns'] .swd-page-break {
+  break-after: column;
+}
+.scloud-swd-editor .swd-page-break::after {
+  content: '分页符';
+  display: block;
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+@media print {
+  .scloud-swd-editor .swd-page-break::after { display: none; }
+  .scloud-swd-editor .swd-page-break { border-top: none; break-after: page; }
+}
+
+/* 单页模式的页带遮罩：盖住页与页之间的间隙，视觉上把长纸切成一个个页面。
+   多栏模式（data-view=columns）不需要它——栏间距本身就是页分隔。 */
+.scloud-swd-pagemask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.scloud-swd-editor[data-view='columns'] .scloud-swd-pagemask {
+  display: none;
+}
+.scloud-swd-pagegap {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  background: var(--md-sys-color-surface-container);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.scloud-swd-pagenum {
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.7;
+  user-select: none;
+}
+
+/* ---------- 导航窗格（标题大纲） ---------- */
+.scloud-swd-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.scloud-swd-navpane {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 248px;
+  width: 248px;
+  min-height: 0;
+  border-right: 1px solid var(--md-sys-color-surface-container-highest);
+  background: var(--md-sys-color-surface);
+}
+.scloud-swd-navheader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+  border-bottom: 1px solid var(--md-sys-color-surface-container-highest);
+}
+.scloud-swd-navlist {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 4px;
+}
+.scloud-swd-navitem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--md-sys-color-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scloud-swd-navitem:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+.scloud-swd-nav-empty {
+  padding: 12px 10px;
+  font-size: 13px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 工具栏视图开关（导航窗格）激活态 */
+.scloud-swd-view-toggle.active {
+  color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+/* 查找替换条 */
+.scloud-swd-findbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container);
+  flex-shrink: 0;
+}
+.scloud-swd-find-input {
+  width: 180px;
+  padding: 3px 8px;
+  font-size: var(--scloud-text-xs);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 6px;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  outline: none;
+}
+.scloud-swd-find-input:focus { border-color: var(--md-sys-color-primary); }
+.scloud-swd-find-count {
+  min-width: 56px;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+.scloud-swd-find-btn {
+  padding: 3px 10px;
+  font-size: var(--scloud-text-xs);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+}
+.scloud-swd-find-btn:hover { background: var(--md-sys-color-surface-container-high); }
+
+/* 匹配高亮（decoration，不进文档） */
+.scloud-swd-editor .swd-find-hit {
+  background: color-mix(in srgb, var(--md-sys-color-tertiary) 35%, transparent);
+  border-radius: 2px;
+}
+.scloud-swd-editor .swd-find-hit.swd-find-current {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 55%, transparent);
+  color: var(--md-sys-color-on-primary);
+}
+
+/* 表格（swd 编辑器） */
+.scloud-swd-editor table {
+  border-collapse: collapse;
+  margin: 0.8em 0;
+  width: 100%;
+  table-layout: fixed;
+  /*
+  * 导入的 docx 表格会带内联 `style="width:…"`（以及 <col width>），内联 width
+  * 优先级高于这里声明的 width:100%，表格因此按导入值（如 700px）撑开——而它所在的
+  * 多栏栏宽只有 colW（554px），于是表格横向压出栏位、盖到邻页白纸上。
+  * max-width 的优先级高于 width，用它把表格钳回当前栏宽即可。
+  *
+  * 不改 table-layout：fixed 下各列按 <col> 声明的宽度**按比例**分配到实际表宽，
+  * 压窄后列宽比例得以保留；换成 auto 会让浏览器按内容重新分配，docx 的列宽就毁了。
+  */
+  max-width: 100%;
+}
+.scloud-swd-editor th,
+.scloud-swd-editor td {
+  border: 1px solid var(--md-sys-color-outline-variant);
+  padding: 6px 10px;
+  vertical-align: top;
+  position: relative;
+  min-width: 2em;
+  /* 单元格内容（长 URL、无空格的连续字符）不得把表格顶宽：一旦顶宽，
+     表格就会溢出栏宽 —— 同上 max-width 会失效（表格已按内容算宽）。 */
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.scloud-swd-editor th {
+  background: var(--md-sys-color-surface-container-high);
+  font-weight: 600;
+  text-align: left;
+}
+/* 选区落在单元格内时高亮整格（无 prosemirror-tables，轻量提示） */
+.scloud-swd-editor th.ProseMirror-selectednode,
+.scloud-swd-editor td.ProseMirror-selectednode {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+/* 图片（swd 编辑器 / assets 引用） */
+.scloud-swd-editor img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--scloud-radius-xs);
+}
+.scloud-swd-editor img.ProseMirror-selectednode {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+/* 资产缺失占位（协作同步中 / 资源丢失）：虚线框，避免整块空白无从判断 */
+.scloud-swd-editor img.scloud-swd-img.is-missing {
+  min-width: 160px;
+  min-height: 56px;
+  border: 1px dashed var(--md-sys-color-outline);
+  border-radius: var(--scloud-radius-xs);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+/* ============================================================
+ * sxl 表格编辑器 — Univer 内核
+ * （自研 DOM 网格已退役：渲染/编辑/撤销/公式/冻结全部由 Univer 承担）
+ * ============================================================ */
+.scloud-sxl-univer {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* canvas 网格滚动容器：spacer 撑出真实滚动范围，canvas 只画视口 */
+.scloud-sxl-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  background: var(--scloud-office-canvas);
+}
+/* canvas 只画视口：left/top 由 JS 按滚动量实时写入（绝对定位子节点会随内容滚走），
+   尺寸由 JS 按 clientWidth/Height × dpr 设置 */
+.scloud-sxl-viewport .scloud-sxl-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  z-index: 1;
+  outline: none;
+}
+.scloud-sxl-viewport .scloud-sxl-spacer {
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+/* 原地编辑覆盖层（textarea：合并单元格 / 长文本可换行，与画布渲染同口径） */
+.scloud-sxl-viewport .scloud-sxl-cell-input {
+  position: absolute;
+  z-index: 3;
+  border: 2px solid var(--md-sys-color-primary);
+  box-sizing: border-box;
+  padding: 2px 6px;
+  margin: 0;
+  font: 13px/18px "Segoe UI", system-ui, sans-serif;
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-color-surface-container-lowest);
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  /* 自动换行（合并区与长文本不再被单行 input 截断） */
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.scloud-sxl-viewport .scloud-sxl-cell-tag {
+  position: absolute;
+  z-index: 3;
+  padding: 0 6px;
+  border-radius: 4px 4px 0 0;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: 10px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------
+ * 以下为旧自研 DOM 网格样式（Univer 重构后不再引用，待清理）
+ * ------------------------------------------------------------ */
+.scloud-sxl-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column; /* 公式栏 + 网格（自适应）+ 底部状态栏（固定高度） */
+  background: var(--md-sys-color-surface);
+}
+
+/* 公式栏（名称框 + fx） */
+.scloud-sxl-formula {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface);
+}
+/* 公式栏（Univer simple ribbon 形态：无边框、靠分隔线组织，高度紧凑） */
+.scloud-sxl-namebox,
+.scloud-sxl-fx-input {
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-xs);
+  padding: 2px 6px;
+  outline: none;
+}
+.scloud-sxl-namebox {
+  width: 72px;
+  text-align: center;
+  border-right: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 0;
+  flex-shrink: 0;
+}
+.scloud-sxl-fx-input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; }
+.scloud-sxl-fx-input:focus { box-shadow: inset 0 -1px 0 var(--md-sys-color-primary); }
+.scloud-sxl-fx {
+  font-size: var(--scloud-text-xs);
+  font-style: italic;
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+/* Σ 自动求和（Univer simple ribbon 公式栏右侧标配） */
+.scloud-sxl-autosum {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: none;
+  border-radius: var(--scloud-radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.scloud-sxl-autosum:hover { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-primary); }
+/* 公式栏 取消/确认 按钮（Univer FormulaBar：×=红、√=绿） */
+.scloud-sxl-fx-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: none;
+  border-radius: var(--scloud-radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.scloud-sxl-fx-btn .scloud-icon { font-size: 14px; line-height: 1; }
+.scloud-sxl-fx-btn:hover { background: var(--md-sys-color-surface-container-highest); }
+.scloud-sxl-fx-btn.is-cancel .scloud-icon { color: var(--md-sys-color-error); }
+.scloud-sxl-fx-btn.is-confirm .scloud-icon { color: var(--md-sys-color-primary); }
+
+/* 数字格式下拉（Univer 式：常规 / 百分比 / 千分位 / 货币） */
+/* ============================================================
+ * Office 三件套工具栏菜单 / 选择器（office-menu.ts）
+ * 浮层复用项目统一的定位菜单 .ctx-menu，这里只有按钮与自定义面板内容的样式
+ * ============================================================ */
+
+/* 工具栏下拉按钮（拆分式：左侧主区直接应用 / 右侧箭头展开菜单） */
+.scloud-office-menu-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  width: auto;
+  /* 图标区 + 箭头区：比纯图标按钮宽一截，箭头才有足够点击面积 */
+  min-width: calc(var(--xib-size) + 14px);
+  padding: 0;
+  gap: 0;
+  /* 主区/箭头的悬浮高亮是直角块，必须裁进按钮圆角里，
+     否则悬浮时左右两块方形底色冒出圆角外，整钮看着是方的 */
+  overflow: hidden;
+}
+.scloud-office-menu-btn .scloud-icon { font-size: var(--xib-icon-size); }
+/* 文本主区（WPS 数字格式按钮："常规" + 箭头）：宽度随文案走，图标让位 */
+.scloud-office-menu-btn--text { min-width: 0; }
+.scloud-office-menu-btn--text .scloud-office-menu-main {
+  width: auto;
+  padding: 0 var(--scloud-space-1);
+}
+.scloud-office-menu-btn--text .scloud-office-menu-iconbox { display: none; }
+.scloud-office-menu-label {
+  font-size: var(--scloud-text-sm);
+  line-height: 1;
+  white-space: nowrap;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 主区图标盒：装字体图标或自绘预览（边框按钮的迷你网格），随按钮图标尺寸缩放 */
+.scloud-office-menu-iconbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.scloud-office-menu-iconbox .scloud-office-border-preview {
+  width: var(--xib-icon-size);
+  height: var(--xib-icon-size);
+}
+/* 主区：占按钮左半，点一下直接应用上次选择（WPS 直觉） */
+.scloud-office-menu-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--xib-size);
+  flex: 0 0 auto;
+}
+/* 箭头区：右侧独立点击块；点了才展开菜单 */
+.scloud-office-menu-caret {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  flex: 0 0 auto;
+  font-size: 12px !important;
+  line-height: 1;
+  opacity: 0.75;
+  cursor: pointer;
+}
+/* 悬浮态（WPS 式）：整钮变成带描边的圆角容器。
+   主区/箭头仍各自高亮以区分两个点击区，但不再画竖直分隔线 ——
+   文本主区（如数字格式"常规"）宽度不固定，按 --xib-size 定位的线会切进文字里 */
+.scloud-office-menu-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid transparent;
+  pointer-events: none;
+  transition: border-color 0.12s ease;
+  z-index: 1;
+}
+.scloud-editor-toolbar .scloud-office-menu-btn:hover {
+  background: var(--md-sys-color-surface-container-lowest);
+}
+.scloud-editor-toolbar .scloud-office-menu-btn:hover::after {
+  border-color: color-mix(in srgb, var(--md-sys-color-outline) 45%, transparent);
+}
+/* 主区与箭头区各自高亮，从视觉上区分两个点击区 */
+.scloud-editor-toolbar .scloud-office-menu-main:hover,
+.scloud-editor-toolbar .scloud-office-menu-caret:hover {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+.scloud-editor-toolbar .scloud-office-menu-main:active,
+.scloud-editor-toolbar .scloud-office-menu-caret:active {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+}
+.scloud-office-menu-caret:hover { opacity: 1; }
+
+/* 菜单项前置色块（自动 / 无填充用图标示意，不再画斜线） */
+.scloud-office-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 70%, transparent);
+}
+.scloud-office-chip.is-none {
+  border-color: transparent;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.scloud-office-chip.is-none > .scloud-icon {
+  font-size: 15px;
+}
+
+/* 色板面板（--custom 去掉了容器内边距，这里补回） */
+.scloud-office-colormenu { padding: 4px; }
+
+/* 色板（5 列） */
+.scloud-office-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 20px);
+  gap: 4px;
+  padding: 2px 6px 4px;
+}
+.scloud-office-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 70%, transparent);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.scloud-office-swatch:hover { box-shadow: 0 0 0 2px var(--md-sys-color-surface-container-highest); }
+.scloud-office-swatch.is-checked {
+  box-shadow: 0 0 0 2px var(--md-sys-color-primary);
+}
+/* 无颜色格：放图标（与 .scloud-office-chip.is-none 同一表现） */
+.scloud-office-swatch.is-none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.scloud-office-swatch.is-none > .scloud-icon {
+  font-size: 20px;
+}
+
+/* 对齐方式网格菜单：横向 4 项一排、纵向 3 项一排，两轴各自打勾 */
+.scloud-office-alignmenu { padding: 4px; }
+.scloud-office-aligngrid {
+  display: flex;
+  gap: 4px;
+  padding: 0 4px 2px;
+}
+.scloud-office-aligncell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.scloud-office-aligncell .scloud-icon { font-size: 16px; }
+.scloud-office-aligncell:hover {
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+}
+.scloud-office-aligncell.is-checked {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+/* 字号网格菜单（4 列平铺）：档位多但每项极短，竖排行式菜单又高又窄还要滚动 */
+.scloud-office-sizegrid-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+.scloud-office-sizegrid {
+  display: grid;
+  grid-template-columns: repeat(4, 46px);
+  gap: 4px;
+}
+.scloud-office-sizegrid-cell {
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: var(--scloud-text-xs);
+  cursor: pointer;
+}
+.scloud-office-sizegrid-cell:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+.scloud-office-sizegrid-cell.is-checked {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+/* 底部「默认字号」：整行 + 顶部分隔线 */
+.scloud-office-sizegrid-default {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 0 8px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 0 0 4px 4px;
+  text-align: left;
+}
+
+/* 自定义取色器（HSV 取色区 + 色相条 + 十六进制） */
+.scloud-colorpick {
+  width: 224px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scloud-colorpick-sv {
+  position: relative;
+  height: 150px;
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+  overflow: hidden;
+  border: 1px solid var(--md-sys-color-outline-variant);
+}
+.scloud-colorpick-hue {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(
+    to right,
+    #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%
+  );
+}
+.scloud-colorpick-thumb {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.scloud-colorpick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.scloud-colorpick-preview {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background-clip: padding-box;
+}
+.scloud-colorpick-hex {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 6px;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  font: 500 13px/1 var(--md-ref-typeface-plain, Roboto, sans-serif);
+  text-transform: uppercase;
+}
+.scloud-colorpick-hex:focus {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -1px;
+}
+.scloud-colorpick-hex::placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+  text-transform: none;
+}
+
+/* 一键换色行（右键菜单内嵌）：无颜色 + 最近用色 + 主题色，点一下即应用 */
+.scloud-office-quickcolors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 8px 6px;
+}
+.scloud-office-quickcolor {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.scloud-office-quickcolor:hover {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 0;
+}
+.scloud-office-quickcolor.is-none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--md-sys-color-on-surface-variant);
+  background: none;
+}
+.scloud-office-quickcolor.is-none .scloud-icon { font-size: 12px; }
+
+/* 边框设置面板（位置 + 线型 + 颜色） */
+.scloud-office-bordermenu { padding: 4px; }
+/* 位置项的迷你网格预览：随菜单文字色染色，hover 跟随高亮 */
+.scloud-office-border-preview {
+  display: block;
+  color: inherit;
+}
+.scloud-office-border-styles {
+  display: flex;
+  gap: 4px;
+  padding: 2px 6px 4px;
+}
+.scloud-office-border-style {
+  flex: 1;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 4px;
+  background: var(--md-sys-color-surface-container-lowest);
+  cursor: pointer;
+  color: var(--md-sys-color-on-surface);
+}
+.scloud-office-border-style:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+.scloud-office-border-style.is-on {
+  border-color: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 1px var(--md-sys-color-primary);
+}
+.scloud-office-borderline {
+  display: block;
+  width: 22px;
+  height: 0;
+}
+
+/* 插入表格网格选择器 */
+.scloud-office-tablegrid { padding: 8px; }
+.scloud-office-grid {
+  display: grid;
+  gap: 2px;
+}
+.scloud-office-grid-cell {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 2px;
+  background: var(--md-sys-color-surface-container-lowest);
+  cursor: pointer;
+}
+.scloud-office-grid-cell.is-on {
+  border-color: var(--md-sys-color-primary);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 30%, transparent);
+}
+.scloud-office-grid-hint {
+  padding-top: 6px;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+/* 状态栏选区统计（求和 / 平均 / 计数；位于 tabs 主区与缩放控件之间） */
+.scloud-office-statusbar-stats {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  flex-shrink: 0;
+  font-size: var(--scloud-text-xs);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.scloud-office-statusbar-stats .scloud-sxl-stat {
+  white-space: nowrap;
+}
+/* 统计项之间的 1px 竖分隔（Univer StatusBar 项后分隔线） */
+.scloud-office-statusbar-stats .scloud-sxl-stat + .scloud-sxl-stat {
+  padding-left: var(--scloud-space-3);
+  border-left: 1px solid var(--md-sys-color-outline-variant);
+}
+.scloud-office-statusbar-stats .scloud-sxl-stat b {
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-sxl-scroll {
+  flex: 1;
+  overflow: auto;
+  outline: none;
+  position: relative;
+}
+
+.scloud-sxl-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.scloud-sxl-grid th,
+.scloud-sxl-grid td {
+  border-right: 1px solid var(--md-sys-color-outline-variant);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  padding: 3px 8px;
+  height: 26px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 表头（列标 / 行号）—— Univer：近白底（gray.50）、灰黑字 13px、极淡分隔线 */
+.scloud-sxl-grid th.scloud-sxl-head {
+  position: sticky;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 500;
+  font-size: 12px;
+  text-align: center;
+  user-select: none;
+  z-index: 2;
+}
+.scloud-sxl-grid thead th.scloud-sxl-head { top: 0; }
+.scloud-sxl-grid th.rownum { left: 0; z-index: 1; }
+.scloud-sxl-grid th.corner { left: 0; z-index: 3; }
+
+/* 数据格 */
+.scloud-sxl-grid td {
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  cursor: cell;
+  position: relative;
+}
+/* 选区底色：Univer 用 primary alpha 0.07（const.ts genNormalSelectionStyle） */
+.scloud-sxl-grid td.sel {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 7%, var(--md-sys-color-surface));
+}
+
+/*
+ * 行/列头选中态（Univer selection-control 表头高亮层）：
+ * 区域选区 alpha 0.07；整行/整列选区提升到 0.3（SELECTION_TITLE_HIGHLIGHT_ALPHA）；
+ * 内侧 1px 描边。Univer 表头无 hover 高亮，保持一致不加分。
+ */
+.scloud-sxl-grid th.scloud-sxl-head.is-active {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 7%, var(--md-sys-color-surface-container-lowest));
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
+}
+.scloud-sxl-grid th.scloud-sxl-head.is-active-strong {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 30%, var(--md-sys-color-surface-container-lowest));
+}
+
+/*
+ * 选区外框覆盖层（Univer：1px primary 实线、填充柄 6×6 白色方块——
+ * autofillSize 6 / autofillStroke 白。fixed 定位，JS 按选区四角格定位，
+ * 滚动/缩放时重算；不随内容缩放故边框粗细恒定）。
+ */
+.scloud-sxl-selbox {
+  position: fixed;
+  z-index: 1;
+  display: none;
+  pointer-events: none;
+  border: 1px solid var(--md-sys-color-primary);
+}
+.scloud-sxl-selbox::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 6px;
+  height: 6px;
+  background: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-primary);
+}
+
+/* 复制蚂蚁线（Univer createCopyPasteSelectionStyle：1.5px 虚线 dash 8px +
+ * 灰 10% 底；CSS 用四边渐变 + background-position 动画等价实现） */
+.scloud-sxl-selbox.is-copying {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
+  background-image:
+    linear-gradient(90deg, var(--md-sys-color-primary) 50%, transparent 50%),
+    linear-gradient(90deg, var(--md-sys-color-primary) 50%, transparent 50%),
+    linear-gradient(0deg, var(--md-sys-color-primary) 50%, transparent 50%),
+    linear-gradient(0deg, var(--md-sys-color-primary) 50%, transparent 50%);
+  background-size:
+    8px 1.5px,
+    8px 1.5px,
+    1.5px 8px,
+    1.5px 8px;
+  background-position: 0 0, 0 100%, 0 0, 100% 0;
+  background-repeat: repeat-x, repeat-x, repeat-y, repeat-y;
+  animation: sxl-ants 0.6s linear infinite;
+}
+@keyframes sxl-ants {
+  to {
+    background-position: 8px 0, -8px 100%, 0 -8px, 100% 8px;
+  }
+}
+
+/* 单元格编辑地址标签（Univer EditorContainer：编辑框上方 primary 圆角小标签，
+ * 显示当前格引用；挂 body fixed，随编辑生命周期创建/移除） */
+.scloud-sxl-cell-tag {
+  position: fixed;
+  z-index: 10;
+  padding: 0 6px;
+  border-radius: 4px 4px 0 0;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: 10px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+/* 冻结窗格（sticky；top/left 偏移由 JS 按冻结数量与行列尺寸动态内联——
+ * 数量模型支持任意行列冻结；最后一行/列加深分隔线） */
+.scloud-sxl-grid td.freeze-row {
+  position: sticky;
+  z-index: 1;
+  background: var(--md-sys-color-surface);
+}
+.scloud-sxl-grid td.freeze-col {
+  position: sticky;
+  z-index: 1;
+  background: var(--md-sys-color-surface);
+}
+.scloud-sxl-grid td.freeze-row.freeze-col { z-index: 2; }
+.scloud-sxl-grid td.freeze-row-last { border-bottom: 2px solid var(--md-sys-color-outline); }
+.scloud-sxl-grid td.freeze-col-last { border-right: 2px solid var(--md-sys-color-outline); }
+
+/* 单元格编辑输入框 */
+.scloud-sxl-cell-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--md-sys-color-primary);
+  padding: 1px 6px;
+  font: inherit;
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-color-surface-container-lowest);
+  outline: none;
+  z-index: 1;
+}
+
+/* 列头的筛选按钮由 canvas 直接绘制（见 sheet-canvas.ts 的 funnelPath），
+   原来的 DOM 版 .scloud-sxl-filter-btn 随旧 DOM 网格一起退役 */
+
+.scloud-sxl-col-grip {
+  position: absolute;
+  right: -3px;
+  top: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 2;
+}
+.scloud-sxl-row-grip {
+  position: absolute;
+  left: 0;
+  bottom: -3px;
+  width: 100%;
+  height: 6px;
+  cursor: row-resize;
+  z-index: 2;
+}
+
+/* 列宽/行高拖拽参考线（拖拽期间只移动参考线，松手才应用） */
+.scloud-sxl-guide-v,
+.scloud-sxl-guide-h {
+  position: fixed;
+  z-index: 4000;
+  background: var(--md-sys-color-primary);
+  pointer-events: none;
+}
+.scloud-sxl-guide-v { top: 0; bottom: 0; width: 2px; }
+.scloud-sxl-guide-h { left: 0; right: 0; height: 2px; }
+
+/* 行/列/工作表/单元格右键菜单（Univer ContextMenuPanel 规格：min-width 208px、
+ * 项高 32px、内边距 8/4px、组间分隔线、QUICK 组为图标平铺行） */
+.scloud-sxl-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 208px;
+  padding: 4px 8px;
+  background: var(--md-sys-color-surface-container-high);
+  border-radius: var(--scloud-radius-md);
+  box-shadow: var(--scloud-shadow-md);
+}
+.scloud-sxl-menu-item {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+}
+.scloud-sxl-menu-item:hover { background: var(--md-sys-color-surface-container-highest); }
+/* QUICK 组：复制/剪切/粘贴 图标平铺行（Univer quickLayout:'tile'） */
+.scloud-sxl-menu-tile {
+  display: flex;
+  justify-content: space-around;
+  padding: 2px 0 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 60%, transparent);
+}
+.scloud-sxl-menu-tile-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 52px;
+  padding: 4px 6px;
+  border: none;
+  background: none;
+  border-radius: var(--scloud-radius-md);
+  font-size: 10px;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}
+.scloud-sxl-menu-tile-btn:hover { background: var(--md-sys-color-surface-container-highest); }
+.scloud-sxl-menu-tile-btn .scloud-icon { font-size: 16px; color: var(--md-sys-color-on-surface); }
+/* 分组分隔线（Univer shouldShowContextMenuGroupSeparator） */
+.scloud-sxl-menu-sep {
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 60%, transparent);
+  margin: 4px 0;
+}
+
+/* 筛选面板（列头漏斗 → 定位菜单的自定义浮层；容器 / 定位 / 动画由 .ctx-menu 负责） */
+.scloud-sxl-filter-panel {
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  max-height: 360px;
+}
+.scloud-sxl-filter-title {
+  padding: 6px 10px 2px;
+  font-size: var(--scloud-text-xs);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+/* 分区标题：「按值筛选」/「按条件筛选」 */
+.scloud-sxl-filter-cap {
+  padding: 6px 10px 2px;
+  font-size: 10px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.scloud-sxl-filter-search,
+.scloud-sxl-filter-input,
+.scloud-sxl-filter-op {
+  margin: 0 8px 4px;
+  padding: 3px 6px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 4px;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-family: inherit;
+  font-size: var(--scloud-text-xs);
+  min-width: 0;
+  outline: none;
+}
+.scloud-sxl-filter-search:focus,
+.scloud-sxl-filter-input:focus,
+.scloud-sxl-filter-op:focus { border-color: var(--md-sys-color-primary); }
+/* 条件行：下拉 + 一或两个输入框（介于 = 两个） */
+.scloud-sxl-filter-cond {
+  display: flex;
+  gap: 6px;
+  padding: 0 8px 6px;
+}
+.scloud-sxl-filter-cond > * { margin: 0; }
+.scloud-sxl-filter-cond .scloud-sxl-filter-op { flex: 0 1 auto; max-width: 132px; }
+.scloud-sxl-filter-cond .scloud-sxl-filter-input { flex: 1 1 0; }
+.scloud-sxl-filter-list {
+  overflow: auto;
+  max-height: 176px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.scloud-sxl-filter-list label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.scloud-sxl-filter-list label:hover { background: var(--md-sys-color-surface-container-highest); }
+.scloud-sxl-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 6px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+.scloud-sxl-filter-actions button {
+  border: none;
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: var(--scloud-text-xs);
+  cursor: pointer;
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+.scloud-sxl-filter-actions button:last-child {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+/* 工作表 tabs（位于底部状态栏主区，边框/底色/高度由状态栏承担） */
+.scloud-sxl-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.scloud-sxl-tab {
+  display: inline-flex;
+  align-items: center;
+  /* 24px：比原来的 26px 略矮一档（状态栏里的"文字胶囊"不需要和方形按钮一样厚） */
+  height: 24px;
+  /* 未激活 = 描边胶囊。不用整体压暗 —— "变淡"会让一整条状态栏发灰发脏；
+     靠「描边 vs 实心填充」区分，边界清晰、不影响文字可读性。
+     1.5px 的宽度靠"淡"平衡：outline-variant 只取 40%，描边近乎若有若无，
+     激活的实心胶囊才是唯一焦点 */
+  border: 1.5px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-xs);
+  line-height: 1;
+  padding: 0 10px;
+  /* 胶囊：取满圆（999px 由浏览器按半高收敛）。sm(4px)/md(8px) 在这么矮的
+     色块上都只像"削了角"，取满圆才与圆角窗口同一种语言 */
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.scloud-sxl-tab:hover {
+  border-color: var(--md-sys-color-outline);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+}
+/* 带颜色的标签：未激活把描边染成标签色（无底色）；激活时改用标签色淡底 —— 见文件末尾的
+   .has-color.active（那里特异性更高，能覆盖 .active 的默认底色） */
+.scloud-sxl-tab.has-color {
+  /* 未激活：与灰标签同一套"淡描边"（同为 40%），只是把颜色换成标签色；不铺底色 */
+  border-color: color-mix(in srgb, var(--tab-color) 40%, transparent);
+  color: var(--md-sys-color-on-surface);
+}
+.scloud-sxl-tab.has-color:hover {
+  border-color: var(--tab-color);
+}
+/* 受保护的工作表：名字前挂一枚低调的锁 */
+.scloud-sxl-tab-lock {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 3px;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.7;
+}
+/* 新建工作表：紧凑图标按钮（.x-icon-btn），仅做低调处理 */
+.scloud-sxl-tab-add { opacity: 0.7; }
+.scloud-sxl-tab-add:hover { opacity: 1; }
+/* 拖动排序与落点提示 */
+.scloud-sxl-tab.dragging { opacity: 0.5; }
+.scloud-sxl-tab.drop-target {
+  box-shadow: inset 2px 0 0 var(--md-sys-color-primary);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+}
+/* 原地重命名输入框 */
+.scloud-sxl-tab-input {
+  height: 24px; /* 与 tab 同高，重命名时行高不跳动 */
+  font-size: var(--scloud-text-xs);
+  padding: 0 10px;
+  border: 1.5px solid var(--md-sys-color-primary); /* 与 tab 的边框同宽，重命名时不跳形状 */
+  border-radius: 999px; /* 与 tab 的胶囊圆角一致 */
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  outline: none;
+}
+.scloud-sxl-tab.active {
+  /* 激活 = 铺背景色（填充）；描边转透明 —— 边框仍占位，宽高与未激活态完全一致，
+     切换工作表时标签不位移 */
+  border-color: transparent;
+  /* 激活底色：主色掺入 15% 容器色 —— 比纯主色稍淡一档（不至于那么"重"），
+     文字仍用 on-primary（浅色主题下即白字，这档亮度下对比度仍有约 5:1）。
+     两边都是 M3 变量，深色主题自动成立 */
+  --tab-active-bg: color-mix(
+    in srgb,
+    var(--md-sys-color-primary) 85%,
+    var(--md-sys-color-primary-container)
+  );
+  background: var(--tab-active-bg);
+  color: var(--md-sys-color-on-primary);
+  font-weight: 600;
+}
+/* 激活态 hover 保持自己的底色，不换成未激活的灰底（灰底是"可切换"的反馈） */
+.scloud-sxl-tab.active:hover {
+  background: var(--tab-active-bg);
+}
+/* 带颜色的激活标签：铺标签色实底，与主题色那一档同一套"激活 = 实色 + 对比字"。
+   文字色由 --tab-fg 给出（渲染时按标签色明度算好，浅色标签也能读） */
+.scloud-sxl-tab.has-color.active {
+  border-color: transparent;
+  background: var(--tab-color);
+  color: var(--tab-fg, #ffffff);
+}
+.scloud-sxl-tab.has-color.active:hover {
+  background: var(--tab-color);
+}
+
+/* ============================================================
+ * 编辑器底部状态栏（swd / sxl / spt 统一）
+ * 固定高度、固定在编辑器底部：不随内容滚动；缩放控件常驻右侧
+ * ============================================================ */
+/* 外壳：内容区（可滚动）+ 底部状态栏（swd 文档编辑器使用） */
+.scloud-office-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/*
+ * 状态栏统一规格（三个编辑器共用）：
+ * - 高度 36px，上下留白 5px → 容纳 26px 的紧凑图标按钮
+ * - 主区（工作表 tabs / 幻灯片页导航）与右侧缩放区间距 8px，组内 4px
+ * - 所有交互控件（±、适应宽度、翻页、新建工作表）一律 26px 按钮 / 15px 图标，
+ *   不再混用 md-icon-button（默认 40px）与文本按钮
+ */
+.scloud-office-statusbar {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 var(--scloud-space-2);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface-variant);
+}
+.scloud-office-statusbar-main {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* 工作表较多时可横向滚动，但不显示滚动条（否则会挤压 36px 的栏高） */
+  scrollbar-width: none;
+}
+.scloud-office-statusbar-main::-webkit-scrollbar {
+  display: none;
+}
+
+/* 状态栏内紧凑图标按钮：与顶部工具栏同一交互语言（尺寸由 --xib-size 内联指定） */
+.scloud-office-statusbar .x-icon-btn {
+  color: var(--md-sys-color-on-surface-variant);
+  border-radius: var(--scloud-radius-sm);
+  transition: background-color 0.15s, color 0.15s;
+}
+.scloud-office-statusbar .x-icon-btn:hover {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ============================================================
+ * 打印 / 导出 PDF
+ * 打印时把编辑器根节点临时提升到 body 下（.scloud-office-printing），
+ * 隐藏工具栏等辅助 UI、缩放归一，分页交给浏览器排版
+ * ============================================================ */
+@media print {
+  body > *:not(.scloud-office-printing) { display: none !important; }
+  .scloud-office-printing {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    zoom: 1 !important;
+  }
+  .scloud-office-printing .scloud-sxl-formula,
+  .scloud-office-printing .scloud-sxl-formula,
+  .scloud-office-printing .scloud-sxl-tabs,
+  .scloud-office-printing .scloud-spt-thumbs,
+  .scloud-office-printing .scloud-spt-nav,
+  .scloud-office-printing .scloud-swd-findbar,
+  .scloud-office-printing .scloud-office-zoom,
+  .scloud-office-printing .scloud-office-statusbar { display: none !important; }
+  /* swd 画布：编辑态是"多栏并排纸带"，打印必须收回单栏连续流，
+     否则浏览器会把并排列当成多栏分页打印，页序与页边距都会错。 */
+  .scloud-office-printing .scloud-swd-wrap { overflow: visible !important; display: block !important; }
+  .scloud-office-printing .scloud-swd-editor {
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    column-width: auto !important;
+    column-gap: 0 !important;
+    column-fill: auto !important;
+    background: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  .scloud-office-printing .scloud-sxl-univer,
+  .scloud-office-printing .scloud-spt-stage,
+  .scloud-office-printing .scloud-spt-main,  .scloud-office-printing .scloud-spt-wrap { overflow: visible !important; }
+  .scloud-office-printing .scloud-sxl-grid,
+  .scloud-office-printing .scloud-spt-canvas,
+  .scloud-office-printing .scloud-swd-editor {
+    zoom: 1 !important;
+    transform: none !important;
+  }
+  @page { margin: 12mm; }
+}
+.scloud-office-printing-page { break-after: page; page-break-after: always; }
+.scloud-office-printing-page:last-child { break-after: auto; page-break-after: auto; }
+
+/* 表格打印：整表渲染成 DOM 表格（打印画布只能得到当前视口的位图） */
+.scloud-sxl-print { padding: 4px 0; }
+.scloud-sxl-print h2 { font-size: 16px; margin: 0 0 8px; }
+.scloud-sxl-print-table {
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface);
+}
+.scloud-sxl-print-table td {
+  border: 1px solid var(--md-sys-color-outline-variant);
+  padding: 2px 6px;
+  vertical-align: middle;
+}
+.scloud-sxl-print-table tr { break-inside: avoid; page-break-inside: avoid; }
+
+/* 打印预览（WPS 式左右布局，自绘遮罩） */
+.spp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  padding: var(--scloud-space-5);
+}
+.spp-shell {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  background: var(--md-sys-color-surface);
+  border-radius: var(--scloud-radius-lg);
+  overflow: hidden;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.45);
+}
+/* 左：预览 */
+.spp-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.spp-topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  padding: var(--scloud-space-3) var(--scloud-space-5);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+.spp-topbar-title { font-size: 16px; font-weight: 500; }
+.spp-spacer { flex: 1; }
+.spp-stage {
+  flex: 1;
+  overflow: auto;
+  background: #525659;
+  padding: var(--scloud-space-5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--scloud-space-5);
+}
+.spp-stage.mono { filter: grayscale(1); }
+.spp-statusbar {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  padding: var(--scloud-space-2) var(--scloud-space-4);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+.spp-tab {
+  padding: var(--scloud-space-1) var(--scloud-space-3);
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface-container-high);
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+}
+.spp-info {
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  min-width: 60px;
+  text-align: center;
+}
+/* 缩放条 = md-slider（全站统一圆角进度条，见 _slider.css）；
+   md-slider 自带 min-width 200px，必须与 width 一起覆盖 */
+.spp-zoom-range {
+  width: 110px;
+  min-width: 110px;
+  height: 20px;
+  --md-slider-inactive-track-height: 7px;
+  --md-slider-active-track-height: 7px;
+  --md-slider-state-layer-size: 20px;
+  --md-slider-inactive-track-color: var(--md-sys-color-surface-container-highest);
+  --md-slider-active-track-color: var(--md-sys-color-primary);
+}
+/* 右：打印设置 */
+.spp-side {
+  width: 336px;
+  flex: 0 0 336px;
+  border-left: 1px solid var(--md-sys-color-outline-variant);
+  overflow: auto;
+  padding: var(--scloud-space-4) var(--scloud-space-5) var(--scloud-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-3);
+}
+.spp-side-title { font-size: 15px; font-weight: 500; margin-bottom: var(--scloud-space-1); }
+.spp-field {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  justify-content: space-between;
+  font-size: var(--scloud-text-sm);
+}
+.spp-field-col { flex-direction: column; align-items: stretch; gap: var(--scloud-space-2); }
+.spp-field-label { color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+.spp-field-hint { color: var(--md-sys-color-on-surface-variant); font-size: var(--scloud-text-sm); }
+/* 常规下拉菜单（openOfficeMenu 行式浮层）：按钮 = 当前值 + 展开箭头。
+   占满标签右侧剩余宽度（固定宽度会让长选项换行把行撑高）。 */
+.spp-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--scloud-space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--scloud-space-2) 0 var(--scloud-space-3);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-sm);
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+}
+.spp-select:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent); }
+.spp-select-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spp-select .scloud-icon {
+  flex-shrink: 0;
+  font-size: 16px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+/* 纸张行：尺寸下拉与方向分段同行，下拉收窄让位 */
+.spp-field.spp-paper-row .spp-select { flex: 0 1 96px; }
+/* 数字输入：自制紧凑输入框（与同栏下拉按钮同宽高、同样式） */
+.spp-input {
+  width: 68px;
+  height: 32px;
+  flex: 0 0 auto;
+  padding: 0 var(--scloud-space-2);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-sm);
+  text-align: center;
+  outline: none;
+  /* 去掉原生数字微调箭头，保持与下拉按钮一致的干净外观 */
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.spp-input::-webkit-outer-spin-button,
+.spp-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.spp-input:focus { border-color: var(--md-sys-color-primary); }
+/* 自制复选框：圆形；未选中为描边圆，选中为主色实心 + 对勾 */
+.spp-checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1.5px solid var(--md-sys-color-outline);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-sys-color-on-primary);
+  cursor: pointer;
+}
+.spp-checkbox .scloud-icon {
+  font-size: 13px;
+  opacity: 0;
+}
+.spp-checkbox:hover { border-color: var(--md-sys-color-primary); }
+.spp-checkbox.checked {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary);
+}
+.spp-checkbox.checked .scloud-icon { opacity: 1; }
+/* 控件横排（分段 + 开关） */
+.spp-ctl-group { display: flex; align-items: center; gap: var(--scloud-space-2); min-width: 0; }
+/* 分段按钮组（自绘，不用 md 组件）：连体描边 + 档间分隔线，选中档主色实心 + 白字，
+   尺寸/圆角与同栏下拉、输入框一致 */
+.spp-seg {
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  height: 32px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-md);
+  overflow: hidden;
+  background: var(--md-sys-color-surface-container-lowest);
+}
+.spp-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--scloud-space-1);
+  padding: 0 var(--scloud-space-3);
+  border: none;
+  border-left: 1px solid var(--md-sys-color-outline-variant);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-sm);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.spp-seg-btn:first-child { border-left: none; }
+.spp-seg-btn:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent); }
+.spp-seg-btn.active {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+.spp-seg-btn.active:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 88%, white);
+}
+.spp-seg-btn .scloud-icon { font-size: 15px; }
+.spp-field-col .spp-seg { display: flex; width: 100%; }
+.spp-field-col .spp-seg-btn { flex: 1; }
+.spp-pill {
+  min-height: 32px;
+  padding: 0 var(--scloud-space-3);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+.spp-pill:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent); }
+.spp-pill.active {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+  border-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-primary);
+}
+.spp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}
+/* 吸底容器：满铺面板宽度 + 面板底色，滚动内容不会从按钮两侧/下方透出 */
+.spp-side-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--scloud-space-5));
+  margin: auto calc(-1 * var(--scloud-space-5)) calc(-1 * var(--scloud-space-5));
+  padding: var(--scloud-space-3) var(--scloud-space-5) var(--scloud-space-5);
+  background: var(--md-sys-color-surface);
+  flex-shrink: 0;
+}
+.spp-print-btn {
+  width: 100%;
+  height: 42px;
+  /* 面板是 flex 列 + overflow:auto，不给则会被压扁 */
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: 14px;
+  cursor: pointer;
+}
+.spp-print-btn:hover { filter: brightness(1.06); }
+/* 纸张 */
+.spp-sheet-wrap { position: relative; flex-shrink: 0; }
+.spp-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  background: #fff;
+  color: #000;
+  box-sizing: border-box;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.spp-stage.pagebreak .spp-sheet { outline: 1px dashed rgba(255, 255, 255, 0.45); outline-offset: 0; }
+/* 通用预览（doc / spt）的单页纸张：与表格预览的纸张同观感。
+   注意这两个类名不能省：通用预览不自己分页，直接按页渲染 .spp-page-wrap/.spp-page，
+   少了 transform-origin 就会以中心缩放，页面整体偏移 */
+.spp-page-wrap { position: relative; flex-shrink: 0; }
+.spp-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  background: #fff;
+  color: #000;
+  box-sizing: border-box;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.spp-page-inner { box-sizing: border-box; }
+.spp-page-inner .scloud-sxl-print { padding: 0; }
+.spp-page-inner .scloud-sxl-print h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+  color: #000;
+}
+.spp-page-inner .scloud-sxl-print-table {
+  border-collapse: collapse;
+  font-size: 12px;
+  color: #000;
+}
+.spp-page-inner .scloud-sxl-print-table td {
+  border: 1px solid #bdbdbd;
+  padding: 2px 6px;
+  vertical-align: middle;
+}
+.spp-page-inner .scloud-sxl-print-table.no-grid td { border-color: transparent; }
+.spp-hf {
+  font-size: 10px;
+  color: #666;
+  text-align: center;
+  margin-bottom: 6px;
+}
+.spp-hf-foot { margin-top: 6px; margin-bottom: 0; }
+.spp-grid { display: grid; width: 100%; height: 100%; gap: 8px; }
+.spp-cell { position: relative; overflow: hidden; }
+.spp-logical { position: absolute; top: 0; left: 0; transform-origin: top left; }
+.spp-empty {
+  color: #e0e0e0;
+  font-size: var(--scloud-text-sm);
+  margin: auto;
+}
+/* 通用小按钮（顶栏 / 状态栏） */
+/* 图标小按钮（翻页 / 加减缩放等）：圆形 */
+.spp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 50%;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+.spp-btn:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent); }
+.spp-btn:disabled { opacity: 0.4; cursor: default; }
+.spp-btn .scloud-icon { font-size: 16px; }
+/* 带文字的小按钮（退出预览 / 打印等）：不做圆形，改小圆角矩形 */
+.spp-btn-text {
+  width: auto;
+  gap: var(--scloud-space-1);
+  padding: 0 var(--scloud-space-3);
+  border-radius: var(--scloud-radius-md);
+}
+/* 顶栏里的主操作按钮（通用打印预览的「打印」） */
+.spp-btn.spp-primary {
+  border: none;
+  padding: 0 var(--scloud-space-4);
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+.spp-btn.spp-primary:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 88%, white);
+}
+
+/* 「保存到…」位置选择弹窗：目录树（懒加载，缩进表达层级） */
+.scloud-saveto-tree {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-sm);
+  padding: var(--scloud-space-1) 0;
+}
+.scloud-saveto-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  border-radius: var(--scloud-radius-sm);
+  user-select: none;
+}
+.scloud-saveto-row:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+.scloud-saveto-row.is-selected {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
+  color: var(--md-sys-color-primary);
+}
+.scloud-saveto-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  transition: transform 0.12s ease;
+}
+.scloud-saveto-caret .scloud-icon { font-size: 14px; }
+.scloud-saveto-caret.is-open { transform: rotate(90deg); }
+.scloud-saveto-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 缩放控件：状态栏右侧内联排布（margin-left 保证靠最右，不被主区挤压） */
+.scloud-office-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+/*
+ * 缩放条 = md-slider（全站统一的圆角进度条，见 _slider.css）。
+ * 状态栏内压扁为 7px 轨道 / 20px 交互区，与 26px 按钮中线对齐。
+ */
+.scloud-office-zoom-slider {
+  /* 轨道长度：与常规滑块（92px）同长，状态栏里给足拖拽行程；
+     md-slider 自带 min-width（默认 200px）会顶掉 width —— 必须一起覆盖 */
+  width: 92px;
+  min-width: 92px;
+  height: 20px;
+  /* 与 ± 的间距归零：把容器的 gap（4px）整个吃掉 —— 负值安全，
+     因为 md-slider 两端只有透明 state layer（_slider.css 里已把各种态的不透明度设为 0） */
+  margin: 0 -4px;
+  --md-slider-inactive-track-height: 7px;
+  --md-slider-active-track-height: 7px;
+  --md-slider-state-layer-size: 20px;
+  --md-slider-inactive-track-color: var(--md-sys-color-surface-container-highest);
+  --md-slider-active-track-color: var(--md-sys-color-primary);
+}
+.scloud-office-zoom-value {
+  min-width: 38px;
+  text-align: center;
+  font-size: var(--scloud-text-xs);
+  line-height: 1;
+  color: var(--md-sys-color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+/* 步进控件与"适应宽度"之间的分组分隔线 */
+.scloud-office-zoom-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  flex-shrink: 0;
+  background: var(--md-sys-color-outline-variant);
+  opacity: 0.7;
+}
+
+/* ============================================================
+ * spt 演示编辑器（Slide Editor）
+ * ============================================================ */
+.scloud-spt-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column; /* 主体行（缩略图 + 舞台）+ 底部状态栏 */
+  background: var(--md-sys-color-surface-container-lowest);
+}
+.scloud-spt-wrap:focus { outline: none; }
+
+/* 主体行：左侧缩略图栏 + 右侧舞台 */
+.scloud-spt-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+}
+
+/* 左侧缩略图栏：宽度须容纳 序号14 + 间距6 + 132px 缩略图 + 内边距/边框 + 滚动条，
+   否则 flex 子项被压缩、缩略图失去 16:9 比例 */
+.scloud-spt-thumbs {
+  width: 184px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container);
+}
+/* 预览栏与舞台之间的可拖拽分隔条：
+   负外边距叠在舞台左缘上，不占布局空间、不留白条，也不挡预览栏滚动条；
+   position+z-index 抬到舞台之上，确保能命中指针事件 */
+.scloud-spt-thumbs-resizer {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  width: 6px;
+  margin-right: -6px;
+  cursor: col-resize;
+  background: transparent;
+  border-radius: 3px;
+  transition: background 0.12s;
+  touch-action: none;
+}
+.scloud-spt-thumbs-resizer:hover,
+.scloud-spt-thumbs-resizer.dragging {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 45%, transparent);
+}
+.scloud-spt-thumb {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.scloud-spt-thumb:hover { background: var(--md-sys-color-surface-container-high); }
+.scloud-spt-thumb.active {
+  border-color: var(--md-sys-color-primary);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+}
+.scloud-spt-thumb.dragging { opacity: 0.5; }
+.scloud-spt-thumb.drop-target { outline: 2px dashed var(--md-sys-color-primary); }
+.scloud-spt-thumb-no {
+  width: 14px;
+  flex-shrink: 0; /* 序号被压缩会把画布挤得更窄 */
+  font-size: 10px;
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.scloud-spt-thumb-canvas {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0; /* 关键：被 flex 压缩会破坏 16:9 比例并裁掉右侧内容 */
+  box-shadow: var(--scloud-shadow-sm);
+  border-radius: 2px;
+}
+.scloud-spt-thumb-canvas > * { pointer-events: none; }
+
+.scloud-spt-stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px;
+  overflow: auto;
+  /* 舞台底色用 surface-container（与 docx 预览的灰色工作区一致）：
+     画布本身是白页，底板再是白的就分不出边界了 */
+  background: var(--md-sys-color-surface-container);
+}
+.scloud-spt-canvas {
+  position: relative;
+  flex-shrink: 0;
+  transform-origin: top center;
+  box-shadow: var(--scloud-shadow-md);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+/* 块 */
+.scloud-spt-block-text {
+  position: absolute;
+  overflow: hidden;
+  color: #1d1b20;
+  line-height: 1.35;
+}
+.scloud-spt-block-text[data-block-type='text'] { cursor: text; }
+.scloud-spt-block-text:hover { outline: 1px dashed var(--md-sys-color-primary); cursor: text; }
+.scloud-spt-block-image {
+  position: absolute;
+  object-fit: fill;
+}
+/* 仅播放层与缩略图禁用指针事件（编辑态图片必须可点选/拖动/删除） */
+.scloud-spt-play-canvas .scloud-spt-block-image,
+.scloud-spt-thumb-canvas .scloud-spt-block-image {
+  pointer-events: none;
+}
+.scloud-spt-block-shape { position: absolute; }
+
+/* 块选中与缩放手柄 */
+.scloud-spt-canvas > .selected {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 1px;
+  cursor: move;
+}
+/* 多选：整体包围框（虚线，区别于单块的实线选中框）+ 空白处框选矩形 */
+.scloud-spt-groupbox {
+  position: absolute;
+  z-index: 5;
+  border: 1px dashed var(--md-sys-color-primary);
+  pointer-events: none;
+}
+.scloud-spt-marquee {
+  position: absolute;
+  z-index: 7;
+  border: 1px solid var(--md-sys-color-primary);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+  pointer-events: none;
+}
+.scloud-spt-resize-handle {
+  position: absolute;
+  z-index: 6;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--md-sys-color-primary);
+  border: 1px solid var(--md-sys-color-surface);
+  cursor: nwse-resize;
+}
+/* 文本重写 */
+.scloud-spt-text-edit {
+  position: absolute;
+  z-index: 5;
+  resize: none;
+  border: 2px solid var(--md-sys-color-primary);
+  font: inherit;
+  line-height: 1.35;
+  padding: 2px 4px;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  outline: none;
+}
+
+/* 页导航（位于底部状态栏主区，边框/底色/高度由状态栏承担） */
+.scloud-spt-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+}
+.scloud-spt-nav-label {
+  font-size: var(--scloud-text-xs);
+  line-height: 1;
+  color: var(--md-sys-color-on-surface-variant);
+  min-width: 48px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 播放覆盖层 */
+.scloud-spt-play {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.scloud-spt-play-canvas {
+  position: relative;
+  flex-shrink: 0;
+  transform-origin: center center;
+  overflow: hidden;
+}
+.scloud-spt-play .scloud-spt-block-text:hover { outline: none; }
+.scloud-spt-play-label {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

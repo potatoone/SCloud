@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用基础主题：Compose 接管全部 UI 后仅作为启动窗口主题。
+  parent 使用 Material3 DayNight 以跟随系统深浅色（Compose 内部再统一由 M3 Theme 控制）。
+-->
+<resources>
+    <style name="Theme.SCloud" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>

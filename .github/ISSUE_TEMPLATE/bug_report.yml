@@ -1,0 +1,93 @@
+name: Bug 报告
+description: 报告一个缺陷（提交前请先搜索已有 issue，日志务必脱敏）
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请确认：
+        - 已搜索现有 issue，无重复；
+        - 使用最新版本代码复现；
+        - 日志中**不含** token / 会话 ID / 密码 / DSN / 主密钥。
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: 涉及组件
+      multiple: true
+      options:
+        - 后端（backend）
+        - 前端（frontend）
+        - 移动端（mobile）
+        - Office 协作服务（office）
+        - 文档
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: 部署方式
+      options:
+        - start.bat 本地一键
+        - 手动构建（go run / vite dev）
+        - 生产部署（systemd / Docker / 反代）
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / 提交
+      description: 应用版本或 commit hash；可用 `git rev-parse HEAD` 获取
+    validations:
+      required: true
+
+  - type: textarea
+    id: env
+    attributes:
+      label: 环境信息
+      description: OS 版本、Go / Node / pnpm / Redis / PostgreSQL 版本、浏览器（前端问题）
+      placeholder: |
+        OS: Windows 11
+        Go: 1.26.5
+        Node: 22.x
+        DB: PostgreSQL 16
+        Browser: Chrome 130
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 从零开始的完整步骤，越具体越好
+      placeholder: |
+        1. 用 admin 登录
+        2. 进入 /shared 目录
+        3. 上传一个 100MB 文件
+        4. 观察到 …
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 截图
+      description: 请自行脱敏（token、密钥、DSN、个人信息）
+    validations:
+      required: false

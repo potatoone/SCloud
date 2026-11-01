@@ -1,0 +1,24 @@
+{
+  "name": "scloud-office",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SCloud office 协作服务 — Yjs 协作会话中继（状态持有 + 增量广播，不解析文档格式）",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../local-dev/secrets/office.env src/main.ts",
+    "start": "tsx --env-file-if-exists=../local-dev/secrets/office.env src/main.ts",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lib0": "^0.2.94",
+    "y-protocols": "^1.0.6",
+    "yjs": "^13.6.18"
+  },
+  "devDependencies": {
+    "@types/node": "^20.16.11",
+    "@types/ws": "^8.5.12",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.3",
+    "ws": "^8.18.0"
+  }
+}

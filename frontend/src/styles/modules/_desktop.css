@@ -1,0 +1,290 @@
+/* ============================================================
+ * 桌面
+ * ============================================================ */
+/* 壁纸：absolute 填充内容区，被 overflow:hidden 裁剪到圆角内；
+   background-attachment:fixed 保证图片相对视口不动，框架开关时不位移 */
+.desktop-wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: var(--md-sys-color-inverse-surface);
+  /* 模糊开启时（--wp-blur-* 由 wallpaper.ts 写入）：
+     filter 直接模糊壁纸元素，transform 放大把 filter 在元素边缘的
+     变淡区推出视口。不用 backdrop-filter 覆盖层——backdrop 采样范围
+     受覆盖层自身边界限制，贴视口处会 clamp 出平坦色带（阴影线） */
+  filter: var(--wp-blur-filter, blur(0px));
+  transform: scale(var(--wp-blur-scale, 1));
+  transition: transform 0.3s ease, filter 0.3s ease;
+}
+
+/* 壁纸切换过渡层：新壁纸画在这一层，用 clip-path 圆形揭示从中心扩散覆盖旧壁纸，
+   动画结束后落到底层并复位。放在 blur/mask 之下，其它覆盖层不受影响 */
+.desktop-wallpaper-transition {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 1;
+  pointer-events: none;
+  clip-path: circle(0% at 50% 50%);
+  transition: clip-path 1.2s ease;
+}
+
+/* body 背景（shell 透明时从边框透出）沿用同一圆形揭示策略，改为固定定位兄弟层 */
+.scloud-body-wallpaper-transition {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  opacity: 1;
+  pointer-events: none;
+  clip-path: circle(0% at 50% 50%);
+  transition: clip-path 1.2s ease;
+}
+
+/* 系统「减少动效」偏好：关闭壁纸切换圆形揭示 */
+@media (prefers-reduced-motion: reduce) {
+  .desktop-wallpaper-transition,
+  .scloud-body-wallpaper-transition {
+    transition: none;
+  }
+}
+
+/* 模糊由壁纸元素自身的 filter 承担（--wp-blur-filter，见上方 .desktop-wallpaper），
+   这里不再有独立的模糊覆盖层 */
+
+/* 遮罩覆盖层：明暗控制，z-index 在壁纸之上 */
+.desktop-wallpaper-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  transition: background 0.3s ease, opacity 0.3s ease;
+}
+.desktop-wallpaper-mask.hidden {
+  opacity: 0;
+}
+
+/* 夜间模式壁纸默认压暗效果：在 .dark 类下叠加深色遮罩 */
+.dark .desktop-wallpaper::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--md-sys-color-shadow) 25%, transparent);
+  transition: background 0.3s ease;
+}
+
+.desktop-icons {
+  position: absolute;
+  top: var(--scloud-top-bar-height);
+  left: var(--scloud-edge-margin);
+  right: var(--scloud-edge-margin);
+  bottom: var(--scloud-edge-margin);
+  z-index: 1;
+  padding: var(--scloud-edge-margin);
+  overflow: auto;
+}
+
+/* 沉浸模式：根据状态栏停靠方向调整图标区偏移 */
+.scloud-shell[data-topbar-pos="bottom"]:not(.scloud-framed) .desktop-icons {
+  top: var(--scloud-edge-margin);
+  bottom: var(--scloud-top-bar-height);
+}
+.scloud-shell[data-topbar-pos="left"]:not(.scloud-framed) .desktop-icons {
+  top: var(--scloud-edge-margin);
+  left: var(--scloud-top-bar-height);
+}
+.scloud-shell[data-topbar-pos="right"]:not(.scloud-framed) .desktop-icons {
+  top: var(--scloud-edge-margin);
+  right: var(--scloud-top-bar-height);
+}
+
+/* 框架模式：.app-content 的 margin 已处理四周偏移，图标区从 0 开始 */
+.scloud-framed .desktop-icons {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+/* 图标绝对定位在网格上，坐标由 icon-arrange.ts 管理（列优先格子，
+   手动模式允许空洞，自动模式铺满）；.desktop-icon 的 flex 纵排内部布局不变 */
+.desktop-icons .desktop-icon {
+  position: absolute;
+  margin: 0;
+}
+
+/* 拖拽中的图标：抬升置顶、半透明、跟随光标 */
+.desktop-icon.dragging {
+  z-index: 10;
+  opacity: 0.85;
+  cursor: grabbing;
+  transform: scale(1.05);
+  box-shadow: var(--scloud-shadow-lg);
+}
+
+/* 拖拽时的目标格子高亮框（位置由 icon-arrange.ts 实时更新） */
+.desktop-cell-hint {
+  position: absolute;
+  z-index: 9;
+  display: none;
+  border-radius: var(--scloud-radius-md);
+  border: 1px dashed color-mix(in srgb, var(--md-sys-color-primary) 70%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+  pointer-events: none;
+}
+
+/* 框架模式：.app-content 的 margin 已处理四周偏移，图标区从 0 开始 */
+.scloud-framed .desktop-icons {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.desktop-icon {
+  width: 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  padding: var(--scloud-space-2);
+  border-radius: var(--scloud-radius-md);
+  cursor: default;
+  user-select: none;
+  transition: background-color 0.15s;
+}
+
+/* 悬停底色也跟着壁纸明暗走：亮背景上再用白色 hover 等于没有反馈 */
+.desktop-icon:hover { background: var(--icon-hover, var(--scloud-desktop-icon-hover)); }
+.desktop-icon.selected {
+background: color-mix(in srgb, var(--md-sys-color-primary) 30%, transparent);
+outline: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 60%, transparent);
+}
+
+/* 拖拽投放目标（文件/文件夹拖到回收站快捷方式上）：与文件管理器的 drop 提示同一套语言 */
+.desktop-icon.drop-target {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent);
+  outline: 2px dashed var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+/* 盘 / 字形 / 内描边的颜色由 wallpaper.ts 按图标所处壁纸区域亮度逐图标计算，
+   写成 --icon-* 变量挂到 .desktop-icon 上（盘仍走内联 background，保留过渡）；
+   变量缺失时回落到主题默认值 */
+
+.desktop-icon-img {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--scloud-desktop-icon-bg);
+  color: var(--icon-glyph, var(--scloud-desktop-icon-text));
+  /* 圆形背景的"色彩算法"：模糊抹掉高频纹理 + 降饱和（高饱和壁纸不再把盘染脏）。
+     更多模糊 = 更"磨砂玻璃"的通透感；暗度只交给很轻的盘 alpha，不再 brightness 压暗 */
+  backdrop-filter: blur(6px) saturate(1.2);
+  -webkit-backdrop-filter: blur(6px) saturate(1.2);
+  transition: background-color 0.3s;
+}
+
+/* 品牌色文件图标：颜色由 wallpaper.ts 按盘方向微调（深盘调亮 / 浅盘调暗），
+   CSS 变量同名覆盖即可，这里不需要额外规则 —— 对比靠"调色"而不是描边/阴影 */
+
+/* 图标字形尺寸：22px 略大于 --scloud-icon-lg(20)/小于 --scloud-icon-xl(24)，
+   是与 40px 圆底配合的桌面专属档位，故不给它造新 token 而是在此定义。
+   （原先写在 desktop-icons.ts 的内联样式里） */
+.desktop-icon-img .scloud-icon {
+  font-size: 22px;
+}
+
+/* 图片/视频缩略图：桌面圆底内按圆形裁切，与圆形底视觉一致
+   （方形缩略图在圆底里四角接近边缘，看起来是"歪的"） */
+.desktop-icon-img .file-thumb {
+  border-radius: 50%;
+}
+
+/* 类型标记点：文件 / 文件夹圆底右下角的白色小圆点（应用快捷方式不带） */
+.desktop-icon-img:not(.is-shortcut)::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  /* 跟随字形色：浅盘上白点看不见，深色点才读得出 */
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.desktop-icon-label {
+  font-size: var(--scloud-text-xs);
+  line-height: 1.2;
+  text-align: center;
+  /* 文件名直接压在壁纸上：按它自己那块区域的亮度取色 + 反向光晕
+     （亮处深字配亮晕、暗处亮字配暗晕），不能跟圆底共用一个前景色 */
+  color: var(--icon-label, var(--scloud-desktop-icon-text));
+  text-shadow: var(--icon-halo, var(--scloud-desktop-icon-shadow));
+  word-break: break-all;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  /* 固定为两行高度：所有图标等高，网格 cellH 才能精确对齐（icon-arrange.ts 依赖） */
+  min-height: calc(var(--scloud-text-xs) * 1.2 * 2);
+}
+
+/* 桌面图标就地改名输入框：原生 input（md 输入框在 80px 图标格里会溢出、文字被裁）。
+   就地顶替 label，字号/两行高度与 label 一致，图标高度不变、网格不错位。
+   宽度按图标整格铺开：抵消 .desktop-icon 的 space-2 内边距，长名字能多看到一截；
+   视觉沿用图标圆盘那套「磨砂玻璃」（半透明深底 + 背景模糊 + 透明描边 + 投影），
+   压在任何壁纸上都清晰，也和桌面其它元素同语言 */
+.desktop-icon-rename {
+  box-sizing: border-box;
+  width: calc(100% + var(--scloud-space-2) * 2);
+  margin-inline: calc(-1 * var(--scloud-space-2));
+  min-height: calc(var(--scloud-text-xs) * 1.2 * 2);
+  padding: 0 var(--scloud-space-1);
+  font-family: inherit;
+  font-size: var(--scloud-text-xs);
+  line-height: 1.2;
+  text-align: center;
+  color: #fff;
+  caret-color: #fff;
+  /* 桌面图标容器是 user-select: none，会继承进来；输入框必须放开选择 */
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  /* 更透的磨砂底 */
+  background: rgba(0, 0, 0, 0.3);
+  /* 透明描边：只在边缘勾一道很淡的高光，勾出输入区又不抢壁纸 */
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--scloud-radius-sm);
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  /* 投影把输入区从壁纸上抬起来，配合描边定形 */
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  /* 盘更透了，补一层暗晕保证白字在亮壁纸上也读得清 */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75), 0 0 6px rgba(0, 0, 0, 0.45);
+  outline: none;
+}
+
+/* 改名时选中文字用主题色，和列表/面板的选中观感统一 */
+.desktop-icon-rename::selection {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 60%, transparent);
+  color: #fff;
+}
+
+/* 拖拽框选选区 */
+.desktop-selection-box {
+  position: fixed;
+  z-index: 9999;
+  border: 1px solid var(--md-sys-color-primary);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+  pointer-events: none;
+  border-radius: var(--scloud-radius-sm);
+}

@@ -1,0 +1,407 @@
+/* ============================================================
+ * Theme Panel
+ * ============================================================ */
+
+/* 面板高度：自适应内容高度，默认状态下完整显示所有元素 */
+.scloud-theme-panel {
+  position: fixed;
+  width: 280px;
+  max-width: 90vw;
+  height: fit-content;
+  max-height: 80vh;
+  overflow-y: auto;
+  /* 浮层统一底色：不透明 container-low（M3 elevation-1，只比边框的 surface 差一档，
+     既能和边框区分开，又不会像原来的 container-high 那样深出一截；
+     半透明只出现在模糊模式，见 _blur.css） */
+  background: var(--md-sys-color-surface-container-low);
+  border-radius: var(--scloud-radius-xl);
+  /* MD3 elevation-2 曲线 */
+  box-shadow: none;
+  z-index: 10001;
+  padding: var(--scloud-space-3);
+  animation: var(--scloud-panel-in, scloud-fade-in 0.12s ease-out);
+}
+
+.scloud-theme-panel.hidden {
+  display: none;
+}
+
+/* 分区节奏：间距统一由分隔线的上下 margin 制造，
+   分隔线用与内容左对齐的浅色细线（不再是通栏负边距） */
+.scloud-theme-panel md-divider {
+  margin: var(--scloud-space-2) 0;
+  --md-divider-color: var(--md-sys-color-outline-variant);
+  opacity: 0.6;
+}
+
+.scloud-theme-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-2);
+  margin-bottom: 0;
+}
+
+.scloud-theme-section:last-child {
+  margin-bottom: 0;
+}
+
+/* ---- 面板内图标统一规格 ----
+ * Remix 图标画在 <i> 的 ::before 上，<i> 盒子默认 0×0、字形按基线排版，
+ * 在 flex/列表容器里会显得忽大忽小且垂直不居中。这里统一为 16×16 盒子、
+ * 字形在盒内居中，容器（flex/slot）再对盒子做中线对齐。 */
+.scloud-theme-panel .scloud-icon {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 16px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.scloud-theme-label {
+  font-size: var(--scloud-text-sm);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ---- 日夜模式：连体分段按钮（官方 Material Web） ----
+ * noCheckmark：选中后不显示对勾，图标保持不变
+ * 选中后用 primary 色填充（默认是 secondary-container） */
+.scloud-theme-mode-set {
+  display: flex;
+}
+
+.scloud-theme-mode-set md-outlined-segmented-button {
+  flex: 1;
+  font-size: var(--scloud-text-xs);
+  /* 选中态用 primary 色填充 */
+  --md-outlined-segmented-button-selected-container-color: var(--md-sys-color-primary);
+  --md-outlined-segmented-button-selected-label-text-color: var(--md-sys-color-on-primary);
+  --md-outlined-segmented-button-selected-icon-color: var(--md-sys-color-on-primary);
+  --md-outlined-segmented-button-selected-hover-label-text-color: var(--md-sys-color-on-primary);
+  --md-outlined-segmented-button-selected-focus-label-text-color: var(--md-sys-color-on-primary);
+  --md-outlined-segmented-button-selected-pressed-label-text-color: var(--md-sys-color-on-primary);
+  --md-outlined-segmented-button-selected-hover-icon-color: var(--md-sys-color-on-primary);
+  --md-outlined-segmented-button-selected-focus-icon-color: var(--md-sys-color-on-primary);
+  --md-outlined-segmented-button-selected-pressed-icon-color: var(--md-sys-color-on-primary);
+  --md-outlined-segmented-button-selected-hover-state-layer-color: var(--md-sys-color-on-primary);
+  --md-outlined-segmented-button-selected-pressed-state-layer-color: var(--md-sys-color-on-primary);
+}
+
+/* 图标 slot 在分段按钮内沿行框基线排版，比按钮中线低约 3px，做视觉补偿 */
+.scloud-theme-mode-set md-outlined-segmented-button .scloud-icon {
+  position: relative;
+  top: -3px;
+}
+
+/* ---- 主题色：色板 ---- */
+.scloud-theme-color-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--scloud-space-2);
+  padding: 2px;
+}
+
+.scloud-theme-color-swatch {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid var(--md-sys-color-outline-variant);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.scloud-theme-color-swatch:hover {
+  transform: scale(1.15);
+}
+
+.scloud-theme-color-swatch:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.scloud-theme-color-swatch.active {
+  border-color: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 2px var(--md-sys-color-primary);
+}
+
+.scloud-theme-panel .scloud-theme-color-check {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
+}
+
+.scloud-theme-color-swatch.active .scloud-theme-color-check {
+  display: flex;
+}
+
+/* ---- 壁纸 ---- */
+/* ---- 壁纸折叠（标签行样式，非按钮） ---- */
+.scloud-theme-section--collapsible {
+  gap: 0;
+}
+
+.scloud-theme-collapse-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+}
+
+.scloud-theme-collapse-toggle {
+  --md-icon-button-icon-size: 18px;
+  /* 圆形背景 = 鼠标悬停 state layer，尺寸由按钮盒决定（md-ripple inset:0），
+     因此要缩小背景圆必须同时缩小宿主尺寸与 state-layer token */
+  --md-icon-button-state-layer-width: 24px;
+  --md-icon-button-state-layer-height: 24px;
+  width: 24px;
+  height: 24px;
+}
+
+.scloud-theme-collapse-toggle .scloud-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  line-height: 18px;
+}
+
+.scloud-theme-collapse-chevron {
+  transition: transform 0.2s ease;
+}
+
+.scloud-theme-collapse-header[aria-expanded='true'] .scloud-theme-collapse-chevron {
+  transform: rotate(180deg);
+}
+
+/* 面板高度延伸动画：grid-template-rows 0fr → 1fr（与用户面板语言列表同一套方案）。
+   高度过渡时长与内容高度精确匹配，不会出现 max-height 上限远大于内容时的
+   「展开很快、末尾停滞」；内层负责裁剪与内容排布 */
+.scloud-theme-collapse-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.2, 0.9, 0.1, 1);
+}
+
+.scloud-theme-collapse-body.expanded {
+  grid-template-rows: 1fr;
+}
+
+.scloud-theme-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-2);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.scloud-theme-collapse-body.expanded .scloud-theme-collapse-inner {
+  opacity: 1;
+}
+
+/* 展开动画结束后才放开裁剪（.clip-done 由 JS 在过渡结束时挂上），
+   使子元素的 hover 背景/描边可穿透到面板内边距。
+   若一展开就放开，内容会在动画期间整体溢出显示（失去平滑揭示） */
+.scloud-theme-collapse-body.expanded.clip-done .scloud-theme-collapse-inner {
+  overflow: visible;
+}
+
+.scloud-theme-wallpaper-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--scloud-space-2);
+  max-height: 320px;
+  overflow-y: auto;
+  /* 标题行无 gap（见 .scloud-theme-section--collapsible），
+     而折叠按钮盒高度 = 标题行高度，圆底边会与网格顶边贴合；
+     这里补回分区标准间距。放在内容里可随折叠动画一起裁剪，收起时不留缝 */
+  margin-top: var(--scloud-space-2);
+}
+
+.scloud-theme-wallpaper-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  border-radius: var(--scloud-radius-sm);
+}
+
+.scloud-theme-wallpaper-item:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.scloud-theme-wallpaper-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--scloud-radius-sm);
+  border: 2px solid var(--md-sys-color-outline-variant);
+  overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.scloud-theme-wallpaper-item.active .scloud-theme-wallpaper-thumb {
+  /* 白色描边在深浅壁纸上都醒目，外加淡淡投影避免与浅色背景融为一体 */
+  border-color: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.scloud-theme-panel .scloud-theme-wallpaper-check {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: none;
+  font-size: 16px;
+  color: #fff; /* 深浅模式下都用白色，与白色描边一致 */
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.6));
+}
+
+.scloud-theme-wallpaper-item.active .scloud-theme-wallpaper-check {
+  display: block;
+}
+
+/* md-ripple 填满缩略图 */
+.scloud-theme-wallpaper-thumb md-ripple {
+  position: absolute;
+  inset: 0;
+}
+
+.scloud-theme-wallpaper-item span {
+  text-align: center;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scloud-theme-wallpaper-actions {
+  display: flex;
+  gap: var(--scloud-space-2);
+}
+
+.scloud-theme-wallpaper-actions md-assist-chip {
+  flex: 1;
+  justify-content: center;
+  --md-assist-chip-label-text-size: 12px;
+}
+
+.scloud-theme-wallpaper-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--scloud-space-2);
+  grid-column: 1 / -1;
+}
+
+.scloud-theme-wallpaper-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--scloud-space-2);
+  grid-column: 1 / -1;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  padding: 0 var(--scloud-space-1);
+}
+
+.scloud-theme-wallpaper-error md-text-button {
+  --md-text-button-label-text-size: 12px;
+  --md-text-button-label-text-color: var(--md-sys-color-primary);
+}
+
+/* ---- 效果：紧凑开关行 ----
+ * hover 区域覆盖到面板内边距，需要负 margin 扩展到 padding 边缘 */
+.scloud-theme-effect-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 calc(var(--scloud-space-3) * -1);
+}
+
+.scloud-theme-effect-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  height: 34px;
+  padding: 0 var(--scloud-space-3);
+  border-radius: 0;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.scloud-theme-effect-row:hover {
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.scloud-theme-effect-row md-ripple {
+  position: absolute;
+  inset: 0;
+}
+
+.scloud-theme-effect-row .scloud-theme-effect-icon {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-theme-effect-row .scloud-theme-effect-label {
+  flex: 1;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ---- 效果：滑块行（模糊强度 / 遮罩明暗） ---- */
+.scloud-theme-slider-row {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  height: 24px;
+  padding: 0 var(--scloud-space-3);
+  margin: 0 calc(var(--scloud-space-3) * -1);
+  border-radius: 0;
+}
+
+.scloud-theme-slider-row .scloud-theme-effect-label {
+  min-width: 64px;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-theme-slider-row md-slider {
+  flex: 1;
+  /* 统一样式见 _slider.css */
+}
+
+.scloud-theme-slider-reset {
+  --md-icon-button-icon-size: 14px;
+  --md-icon-button-container-width: 24px;
+  --md-icon-button-container-height: 24px;
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.scloud-theme-slider-reset:hover {
+  color: var(--md-sys-color-primary);
+}
+
+/* 色板 ripple 填满圆形 */
+.scloud-theme-color-swatch md-ripple {
+  border-radius: 50%;
+}

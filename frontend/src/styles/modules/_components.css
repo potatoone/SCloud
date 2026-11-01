@@ -1,0 +1,940 @@
+/* ============================================================
+ * 面包屑
+ * ============================================================ */
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  flex-wrap: wrap;
+}
+
+.breadcrumb-item {
+  cursor: pointer;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-md);
+  padding: var(--scloud-space-1) var(--scloud-space-2);
+  border-radius: var(--scloud-radius-md);
+  transition: background-color 0.15s;
+}
+
+.breadcrumb-item:hover {
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+}
+
+.breadcrumb-item.current {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 500;
+}
+
+.breadcrumb-separator {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.5;
+}
+
+/* ============================================================
+ * 顶部状态栏 (浮动桌面 + 兼容 Linux 环境)
+ * ============================================================ */
+
+/* 绝对定位浮于内容之上，左右贴边占满宽度 */
+.scloud-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--scloud-top-bar-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--scloud-space-2) var(--scloud-edge-margin);
+  z-index: 100;
+  user-select: none;
+  /* 空白处需接收拖拽事件（停靠方向拖拽），交互由子元素自行处理 */
+  pointer-events: auto;
+  transition: background-color 0.3s cubic-bezier(0.2, 0, 0, 1);
+  touch-action: none;
+}
+
+/* ============================================================
+ * 状态栏停靠方向（拖动空白处换边，见 app-shell.ts）
+ * ============================================================ */
+.scloud-topbar[data-pos="bottom"] {
+  top: auto;
+  bottom: 0;
+}
+
+/* 左右停靠：竖排，宽度随胶囊自适应，胶囊本身保持原始大小 */
+.scloud-topbar[data-pos="left"],
+.scloud-topbar[data-pos="right"] {
+  top: 0;
+  bottom: 0;
+  right: auto;
+  width: auto;
+  height: auto;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: var(--scloud-edge-margin) var(--scloud-space-2);
+}
+
+.scloud-topbar[data-pos="right"] {
+  left: auto;
+  right: 0;
+  align-items: flex-end;
+}
+
+/* 停靠切换的按钮动画：按钮朝目标停靠边缩小消失 → 从目标边放大出现（由 app-shell.ts 分两步加类） */
+@keyframes scloud-btn-out-top { to { opacity: 0; transform: translateY(-16px) scale(0.3); } }
+@keyframes scloud-btn-out-bottom { to { opacity: 0; transform: translateY(16px) scale(0.3); } }
+@keyframes scloud-btn-out-left { to { opacity: 0; transform: translateX(-16px) scale(0.3); } }
+@keyframes scloud-btn-out-right { to { opacity: 0; transform: translateX(16px) scale(0.3); } }
+@keyframes scloud-btn-in-top { from { opacity: 0; transform: translateY(-16px) scale(0.3); } }
+@keyframes scloud-btn-in-bottom { from { opacity: 0; transform: translateY(16px) scale(0.3); } }
+@keyframes scloud-btn-in-left { from { opacity: 0; transform: translateX(-16px) scale(0.3); } }
+@keyframes scloud-btn-in-right { from { opacity: 0; transform: translateX(16px) scale(0.3); } }
+
+.scloud-btn-out-top { animation: scloud-btn-out-top 0.16s ease-in forwards; }
+.scloud-btn-out-bottom { animation: scloud-btn-out-bottom 0.16s ease-in forwards; }
+.scloud-btn-out-left { animation: scloud-btn-out-left 0.16s ease-in forwards; }
+.scloud-btn-out-right { animation: scloud-btn-out-right 0.16s ease-in forwards; }
+.scloud-btn-in-top { animation: scloud-btn-in-top 0.24s cubic-bezier(0.2, 0, 0, 1) backwards; }
+.scloud-btn-in-bottom { animation: scloud-btn-in-bottom 0.24s cubic-bezier(0.2, 0, 0, 1) backwards; }
+.scloud-btn-in-left { animation: scloud-btn-in-left 0.24s cubic-bezier(0.2, 0, 0, 1) backwards; }
+.scloud-btn-in-right { animation: scloud-btn-in-right 0.24s cubic-bezier(0.2, 0, 0, 1) backwards; }
+
+/* 竖排时左右组不再垂直拉伸 */
+.scloud-topbar[data-pos="left"] .scloud-topbar-group,
+.scloud-topbar[data-pos="right"] .scloud-topbar-group {
+  flex: 0 0 auto;
+}
+
+/* 竖排时组内的胶囊与球纵向排列 */
+.scloud-topbar[data-pos="left"] .scloud-topbar-group,
+.scloud-topbar[data-pos="right"] .scloud-topbar-group {
+  flex-direction: column;
+}
+
+/* 胶囊转为竖向：横向基础样式的"40px 高 + 水平内边距"在竖排时对应为
+   "40px 宽 + 垂直内边距"，保证胶囊与 40px 的球同厚、留白对称 */
+.scloud-topbar[data-pos="left"] .scloud-topbar-left,
+.scloud-topbar[data-pos="left"] .scloud-topbar-center,
+.scloud-topbar[data-pos="left"] .scloud-topbar-right,
+.scloud-topbar[data-pos="right"] .scloud-topbar-left,
+.scloud-topbar[data-pos="right"] .scloud-topbar-center,
+.scloud-topbar[data-pos="right"] .scloud-topbar-right {
+  flex-direction: column;
+  width: 40px;
+  height: auto;
+  padding: var(--scloud-element-gap) 2px;
+}
+
+/* 品牌文字：垂直方向（旋转式竖排）。
+   横排时 height:32px 约束厚度，竖排时对应为 width:32px 约束厚度；
+   padding:0 14px 的水平 14px 翻转为垂直方向（上下 14px）。
+   width:32px 与胶囊内容区 (40px - 2*4px) 对齐，由胶囊 align-items:center 水平居中。 */
+.scloud-topbar[data-pos="left"] .scloud-topbar-brand,
+.scloud-topbar[data-pos="right"] .scloud-topbar-brand {
+  writing-mode: vertical-rl;
+  width: 32px;
+  height: auto;
+  padding: 14px 0;
+}
+
+/* 用户名：垂直方向（旋转式竖排），不指定宽高 */
+.scloud-topbar[data-pos="left"] .scloud-topbar-username,
+.scloud-topbar[data-pos="right"] .scloud-topbar-username {
+  display: block;
+  writing-mode: vertical-rl;
+}
+
+/* 天气球：图标在上、温度在下；温度与品牌/用户名一致使用旋转式竖排 */
+.scloud-topbar[data-pos="left"] .scloud-weather-ball,
+.scloud-topbar[data-pos="right"] .scloud-weather-ball {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scloud-topbar[data-pos="left"] .scloud-weather-temp,
+.scloud-topbar[data-pos="right"] .scloud-weather-temp {
+  writing-mode: vertical-rl;
+}
+
+/* 天气球容器与球体：基础样式的固定 40px 高在竖排时改为高度自适应、内边距转为上下方向 */
+.scloud-topbar[data-pos="left"] .scloud-topbar-weather,
+.scloud-topbar[data-pos="right"] .scloud-topbar-weather {
+  height: auto;
+}
+
+.scloud-topbar[data-pos="left"] .scloud-weather-widget,
+.scloud-topbar[data-pos="right"] .scloud-weather-widget {
+  height: auto;
+  width: 40px;
+  padding: 10px 0;
+  /* 容器定宽后内容需在主轴居中 */
+  justify-content: center;
+}
+
+/* 竖排时日历/上传展开面板已由 JS fixed 定位，无需 CSS 方向覆盖 */
+
+@keyframes scloud-island-in-left {
+  from { opacity: 0; transform: translateX(-24px) scale(0.6); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes scloud-island-in-right {
+  from { opacity: 0; transform: translateX(24px) scale(0.6); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+/* 用户胶囊转为竖向：头像 → 竖排用户名 → 箭头 自上而下 */
+.scloud-topbar[data-pos="left"] .scloud-topbar-user,
+.scloud-topbar[data-pos="right"] .scloud-topbar-user {
+  flex-direction: column;
+  height: auto;
+  /* 与横向时的高度(32px)保持一致：竖排时宽度同为 32px，居中而非撑满 */
+  width: 32px;
+  align-self: center;
+  /* 基础样式的 padding: 0 水平 在竖排时翻转为 垂直 0，保持与横向时沿排列方向的间距一致 */
+  padding: var(--scloud-element-gap) 0;
+}
+
+/* 竖排时用户胶囊里的用户名随胶囊一起旋转，无需隐藏 */
+/* 竖排时品牌文字随胶囊旋转，无需单独竖排 */
+
+/* 竖排时压缩组内间距，让总高度尽量适配屏幕 */
+.scloud-topbar[data-pos="left"] .scloud-topbar-group,
+.scloud-topbar[data-pos="right"] .scloud-topbar-group {
+  gap: var(--scloud-space-2);
+}
+
+/* 屏幕高度不足时逐级压缩：先缩间距 → 再隐藏用户名 → 最后隐藏品牌文字 */
+@media (max-height: 780px) {
+  .scloud-topbar[data-pos="left"] .scloud-topbar-group,
+  .scloud-topbar[data-pos="right"] .scloud-topbar-group {
+    gap: var(--scloud-space-1);
+  }
+  .scloud-topbar[data-pos="left"] .scloud-topbar-left,
+  .scloud-topbar[data-pos="left"] .scloud-topbar-center,
+  .scloud-topbar[data-pos="left"] .scloud-topbar-right,
+  .scloud-topbar[data-pos="right"] .scloud-topbar-left,
+  .scloud-topbar[data-pos="right"] .scloud-topbar-center,
+  .scloud-topbar[data-pos="right"] .scloud-topbar-right {
+    padding: var(--scloud-space-1) 2px;
+  }
+}
+
+@media (max-height: 660px) {
+  .scloud-topbar[data-pos="left"] .scloud-topbar-username,
+  .scloud-topbar[data-pos="right"] .scloud-topbar-username {
+    display: none;
+  }
+}
+
+@media (max-height: 560px) {
+  .scloud-topbar[data-pos="left"] .scloud-topbar-brand,
+  .scloud-topbar[data-pos="right"] .scloud-topbar-brand {
+    display: none;
+  }
+}
+
+/* ============================================================
+ * 浮层面板出现动画：从状态栏所在方向滑入（--scloud-panel-in 随停靠方向切换）
+ * ============================================================ */
+/* 下拉延伸：以面板贴住状态栏的那条边为基准，内容从该边依次揭示出来
+   （clip-path 揭示），同时从贴合角轻微放大长出（scale 配合 JS 设置的
+   transform-origin）。四个停靠方向各对应一条揭示边，展开方向始终从状态栏一侧开始 */
+@keyframes scloud-panel-from-top {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); clip-path: inset(0 0 100% 0 round var(--scloud-radius-xl)); }
+  to { opacity: 1; transform: translateY(0) scale(1); clip-path: inset(0 0 0 0 round var(--scloud-radius-xl)); }
+}
+@keyframes scloud-panel-from-bottom {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); clip-path: inset(100% 0 0 0 round var(--scloud-radius-xl)); }
+  to { opacity: 1; transform: translateY(0) scale(1); clip-path: inset(0 0 0 0 round var(--scloud-radius-xl)); }
+}
+@keyframes scloud-panel-from-left {
+  from { opacity: 0; transform: translateX(-6px) scale(0.98); clip-path: inset(0 100% 0 0 round var(--scloud-radius-xl)); }
+  to { opacity: 1; transform: translateX(0) scale(1); clip-path: inset(0 0 0 0 round var(--scloud-radius-xl)); }
+}
+@keyframes scloud-panel-from-right {
+  from { opacity: 0; transform: translateX(6px) scale(0.98); clip-path: inset(0 0 0 100% round var(--scloud-radius-xl)); }
+  to { opacity: 1; transform: translateX(0) scale(1); clip-path: inset(0 0 0 0 round var(--scloud-radius-xl)); }
+}
+
+/* 揭示方向与面板贴合边一致（顶停靠自上而下、底停靠自下而上、左/右停靠从状态栏侧展开） */
+:root {
+  --scloud-panel-in: scloud-panel-from-top 0.28s cubic-bezier(0.2, 0.9, 0.1, 1);
+}
+:root[data-topbar-pos="bottom"] {
+  --scloud-panel-in: scloud-panel-from-bottom 0.28s cubic-bezier(0.2, 0.9, 0.1, 1);
+}
+:root[data-topbar-pos="left"] {
+  --scloud-panel-in: scloud-panel-from-left 0.28s cubic-bezier(0.2, 0.9, 0.1, 1);
+}
+:root[data-topbar-pos="right"] {
+  --scloud-panel-in: scloud-panel-from-right 0.28s cubic-bezier(0.2, 0.9, 0.1, 1);
+}
+
+/* ============================================================
+ * 浮层面板收起动画：与展开方向对称（向贴合状态栏的那条边收拢）、
+ * 更快更利落（accelerate 曲线）。.closing 由 panel-manager 的
+ * hidePanelAnimated 挂上，动画结束后再加 .hidden
+ * ============================================================ */
+@keyframes scloud-panel-out-top {
+  from { opacity: 1; transform: translateY(0) scale(1); clip-path: inset(0 0 0 0 round var(--scloud-radius-xl)); }
+  to { opacity: 0; transform: translateY(-6px) scale(0.98); clip-path: inset(0 0 100% 0 round var(--scloud-radius-xl)); }
+}
+@keyframes scloud-panel-out-bottom {
+  from { opacity: 1; transform: translateY(0) scale(1); clip-path: inset(0 0 0 0 round var(--scloud-radius-xl)); }
+  to { opacity: 0; transform: translateY(6px) scale(0.98); clip-path: inset(100% 0 0 0 round var(--scloud-radius-xl)); }
+}
+@keyframes scloud-panel-out-left {
+  from { opacity: 1; transform: translateX(0) scale(1); clip-path: inset(0 0 0 0 round var(--scloud-radius-xl)); }
+  to { opacity: 0; transform: translateX(-6px) scale(0.98); clip-path: inset(0 100% 0 0 round var(--scloud-radius-xl)); }
+}
+@keyframes scloud-panel-out-right {
+  from { opacity: 1; transform: translateX(0) scale(1); clip-path: inset(0 0 0 0 round var(--scloud-radius-xl)); }
+  to { opacity: 0; transform: translateX(6px) scale(0.98); clip-path: inset(0 0 0 100% round var(--scloud-radius-xl)); }
+}
+
+:root {
+  --scloud-panel-out: scloud-panel-out-top 0.2s cubic-bezier(0.4, 0, 1, 1);
+}
+:root[data-topbar-pos="bottom"] {
+  --scloud-panel-out: scloud-panel-out-bottom 0.2s cubic-bezier(0.4, 0, 1, 1);
+}
+:root[data-topbar-pos="left"] {
+  --scloud-panel-out: scloud-panel-out-left 0.2s cubic-bezier(0.4, 0, 1, 1);
+}
+:root[data-topbar-pos="right"] {
+  --scloud-panel-out: scloud-panel-out-right 0.2s cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* 状态栏下拉面板共用收起动画（transform-origin 已由各面板 positionPanel 设到贴合侧） */
+.scloud-theme-panel.closing,
+.scloud-user-panel.closing,
+.scloud-app-menu.closing {
+  animation: var(--scloud-panel-out) forwards;
+  pointer-events: none;
+}
+
+/* 底部停靠：日历/上传展开面板已由 JS fixed 定位，无需 CSS 覆盖 */
+
+/* 天气卡片：位置跟随停靠方向（基础规则见 _context-menu.css，顶部停靠紧贴栏下方左侧） */
+:root[data-topbar-pos="bottom"] .scloud-weather-card {
+  top: auto;
+  bottom: calc(var(--scloud-top-bar-height) - 1px);
+  height: calc(100vh - var(--scloud-top-bar-height) - var(--scloud-edge-margin) + 2px);
+}
+
+:root[data-topbar-pos="left"] .scloud-weather-card {
+  top: calc(var(--scloud-edge-margin) - 1px);
+  left: calc(var(--scloud-top-bar-height) - 1px);
+  height: calc(100vh - var(--scloud-edge-margin) * 2 + 2px);
+}
+
+:root[data-topbar-pos="right"] .scloud-weather-card {
+  top: calc(var(--scloud-edge-margin) - 1px);
+  left: auto;
+  right: calc(var(--scloud-top-bar-height) - 1px);
+  height: calc(100vh - var(--scloud-edge-margin) * 2 + 2px);
+}
+
+/* 天气卡片滑入/滑出：始终水平滑动（卡片靠左从左滑，靠右从右滑） */
+@keyframes scloud-weather-from-left {
+  from { opacity: 0; transform: translateX(-100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes scloud-weather-to-left {
+  to { opacity: 0; transform: translateX(-100%); }
+}
+@keyframes scloud-weather-from-right {
+  from { opacity: 0; transform: translateX(100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes scloud-weather-to-right {
+  to { opacity: 0; transform: translateX(100%); }
+}
+
+:root {
+  /* 天气卡片始终水平滑动：卡片靠左（顶/底/左停靠）从左滑入，靠右（右停靠）从右滑入 */
+  --scloud-weather-in: scloud-weather-from-left 0.28s cubic-bezier(0.2, 0, 0, 1);
+  --scloud-weather-out: scloud-weather-to-left 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+}
+:root[data-topbar-pos="right"] {
+  --scloud-weather-in: scloud-weather-from-right 0.28s cubic-bezier(0.2, 0, 0, 1);
+  --scloud-weather-out: scloud-weather-to-right 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* ============================================================
+ * 浮动面板层：贴屏幕边框的浮动面板的挂载层
+ *
+ * 贴屏幕边框的浮动层都挂在这一层下（`lib/panel-layer.ts` 的 `getPanelLayer()`）。
+ * 层是 `position: fixed; inset: 0` 且无边框内边距 —— 它的 padding box 与视口重合，
+ * 面板内部按视口算出的 fixed 坐标不需要任何换算（这也是不直接挂进 `.app-content`
+ * 的原因：内容区有四周边距且带 clip-path，会让面板坐标整体偏移）。
+ *
+ * 层不做任何裁剪。这里曾按窗口贴边的做法在层上施加与 `.app-content` 相同的
+ * clip-path（面板那一角取直角、弧线只由层裁出），但**祖先只要带 clip-path
+ * 就构成 backdrop root**：层内面板的 `backdrop-filter` 采不到页面背景，表现就是
+ * "面板半透明、却没有模糊"。窗口不暴露这个问题 —— 它在 `.app-content` 内部，
+ * 贴边时把自己的裁剪交给内容区（`clip-path: none`），玻璃始终在窗口自己身上。
+ *
+ * 所以这里的取舍是保玻璃：面板四角一律保留自身圆角，边界与 `.app-content` 重合。
+ * 整边贴齐的面板（天气卡片等）圆角半径与内容区同为 --scloud-radius-xl、圆心重合，
+ * 两条弧线叠在一起，不会再出现"面板自己画一条弧线"的毛边。
+ * ============================================================ */
+.scloud-panel-layer {
+  position: fixed;
+  inset: 0;
+  /* 层本身铺满视口，必须自己不吃事件；面板各自 pointer-events: auto */
+  pointer-events: none;
+  /* 面板层压到状态栏（z 100）之下：托盘胶囊/球体盖在面板之上 */
+  z-index: 99;
+}
+
+.scloud-panel-layer > * {
+  pointer-events: auto;
+}
+
+/* ============================================================
+ * 框架模式：贴边面板的「接缝角」取直角 —— 接缝弧线只由内容区裁剪产生
+ *
+ * 渲染口径：面板自己的圆角与内容区/边框边界各自抗锯齿，接缝处出现双弧线
+ * 楔形缝、毛边。直角让面板边缘以直线顶到内容区边界，接缝处只剩
+ * .app-content clip-path 的一条弧线（与窗口贴边 border-radius: 0 同一招）。
+ *
+ * 面板层在 .app-content 内：方角超出内容区的部分被裁掉，绝不会盖住边框；
+ * 模糊的 backdrop 根是内容区（壁纸在其中），backdrop-filter 不受影响。
+ * 沉浸模式（无 .scloud-framed）不生效，面板保持四角圆角。
+ *
+ * 规则：凡贴着边框直边的角一律直角（其弧线会落在接缝上）；
+ * 完全悬空的角保留 16px。四值顺序：左上 右上 右下 左下。音乐 / 日历不参与。
+ * ============================================================ */
+.scloud-framed[data-topbar-pos="top"] .scloud-panel-layer :is(.scloud-theme-panel, .scloud-user-panel, .scloud-upload-panel) {
+  border-radius: 0 0 0 var(--scloud-radius-xl); /* 顶边+右缘贴边：左上/右上/右下直，左下悬空 */
+}
+.scloud-framed[data-topbar-pos="bottom"] .scloud-panel-layer :is(.scloud-theme-panel, .scloud-user-panel, .scloud-upload-panel) {
+  border-radius: var(--scloud-radius-xl) 0 0 0; /* 底边+右缘贴边：右上/右下/左下直，左上悬空 */
+}
+.scloud-framed[data-topbar-pos="left"] .scloud-panel-layer :is(.scloud-theme-panel, .scloud-user-panel, .scloud-upload-panel) {
+  border-radius: 0 var(--scloud-radius-xl) 0 0; /* 左缘+底边贴边：左上/左下/右下直，右上悬空 */
+}
+.scloud-framed[data-topbar-pos="right"] .scloud-panel-layer :is(.scloud-theme-panel, .scloud-user-panel, .scloud-upload-panel) {
+  border-radius: var(--scloud-radius-xl) 0 0 0; /* 右缘+底边贴边：右上/右下/左下直，左上悬空 */
+}
+
+/* 启动器：左缘 + 贴边侧 */
+.scloud-framed[data-topbar-pos="top"] .scloud-panel-layer .scloud-app-menu {
+  border-radius: 0 0 var(--scloud-radius-xl) 0;
+}
+.scloud-framed[data-topbar-pos="bottom"] .scloud-panel-layer .scloud-app-menu {
+  border-radius: 0 var(--scloud-radius-xl) 0 0;
+}
+
+/* 天气卡片：整列贴边框，四角全直（等价于贴边窗口） */
+.scloud-framed .scloud-panel-layer .scloud-weather-card {
+  border-radius: 0;
+}
+
+
+/* 空白处可拖拽换边：抓取光标提示 */
+.scloud-topbar {
+  cursor: grab;
+}
+
+.scloud-topbar.dock-dragging,
+.scloud-topbar.dock-dragging * {
+  cursor: grabbing !important;
+}
+
+/* 风格切换：状态栏背景 + 顶部圆角，和 shell 边框一体 */
+/* 框架模式：纯色背景 */
+.scloud-framed {
+  background: var(--md-sys-color-surface);
+}
+/* 状态栏透明，shell 背景直接透出，状态栏和边框一体 */
+.scloud-framed .scloud-topbar {
+  background-color: transparent;
+}
+.app-content {
+  flex: 1;
+  height: 100%;
+  /* 裁剪放行量必须为 0：之前给 2px 是让贴边窗口外扩 1px 盖住边界抗锯齿，
+     但那 2px 放行带同时让"窗口圆角外侧的内容区三角"照常绘制（露出壁纸），
+     全屏/贴边时四角圆角处因此出现缝隙。归零后裁剪弧线与窗口圆角弧线严格
+     重合，角部露出的是同色的 shell 边框，缝隙消失 */
+  overflow-x: clip;
+  overflow-y: clip;
+  overflow-clip-margin: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 2;
+  border-radius: 0;
+  /* 停靠方向切换时内容区边框平滑滑动 */
+  transition:
+    border-radius 0.3s cubic-bezier(0.2, 0, 0, 1),
+    margin 0.32s cubic-bezier(0.2, 0, 0, 1),
+    height 0.32s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ============================================================
+ * Shell 出场动画 — 渐隐淡入
+ * 使用 forwards 而非 both：避免动画挂载前 backwards 将 opacity 锁为 0
+ * 导致在后台标签页或低帧率场景下状态栏永久不可见。
+ * 初始 opacity:0 由 .scloud-shell-enter 类显式设置，rAF 双帧触发确保浏览器先渲染初始态。
+ * ============================================================ */
+@keyframes scloud-shell-fade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* 初始态：opacity:0 + 无过渡，确保第一帧渲染为不可见 */
+.scloud-shell-enter .app-content,
+.scloud-shell-enter .scloud-topbar {
+  opacity: 0;
+  transition: none !important;
+}
+
+/* 动画态：双 rAF 后添加 .scloud-shell-enter-active 触发过渡 */
+.scloud-shell-enter.scloud-shell-enter-active .app-content,
+.scloud-shell-enter.scloud-shell-enter-active .scloud-topbar {
+  opacity: 1;
+  transition: opacity 0.4s ease !important;
+}
+
+/* frame 开启时：内容区内缩形成屏幕内边距，shell 背景透出为边框（方向随状态栏停靠位置） */
+.scloud-framed .app-content {
+  margin-top: var(--scloud-top-bar-height);
+  margin-left: var(--scloud-edge-margin);
+  margin-right: var(--scloud-edge-margin);
+  margin-bottom: var(--scloud-edge-margin);
+  height: calc(100% - var(--scloud-top-bar-height) - var(--scloud-edge-margin)) !important;
+  /* 圆角只由 clip-path 提供（合成器解析式抗锯齿，比 overflow 的 RRect 圆角裁剪稳定）：
+     若同时保留 border-radius + overflow 的圆角裁剪，同一条弧线会被双重裁剪、
+     抗锯齿叠加，框架四角出现毛边。overflow: clip 仍负责矩形边界裁剪。
+     放行量 0（与 overflow-clip-margin 一致）：裁剪弧线与贴边窗口的圆角弧线
+     严格重合，窗口圆角外侧不再露出壁纸。
+     固定圆角，不参与任何窗口联动（窗口贴边只裁剪窗口自身，绝不改屏幕边框） */
+  clip-path: inset(0 round var(--scloud-radius-xl));
+}
+
+.scloud-framed[data-topbar-pos="bottom"] .app-content {
+  margin-top: var(--scloud-edge-margin);
+  margin-bottom: var(--scloud-top-bar-height);
+}
+
+/* 左右停靠：高度只扣去上下两边距（基础规则扣了顶栏厚度，会在下方多出一条） */
+.scloud-framed[data-topbar-pos="left"] .app-content,
+.scloud-framed[data-topbar-pos="right"] .app-content {
+  margin-top: var(--scloud-edge-margin);
+  height: calc(100% - var(--scloud-edge-margin) * 2) !important;
+}
+
+.scloud-framed[data-topbar-pos="left"] .app-content {
+  margin-left: var(--scloud-top-bar-height);
+}
+
+.scloud-framed[data-topbar-pos="right"] .app-content {
+  margin-right: var(--scloud-top-bar-height);
+}
+
+/* 模糊开关：同时控制状态栏和 shell 边框 */
+/* 模糊开启时，框架边框透明 + backdrop-filter。
+   配方必须与窗口（及窗口标题栏）完全一致：此前边框用 86% 且带
+   surface-container-high 渐变，而窗口是 85% 纯 surface → 贴边/最大化时
+   窗口圆角外露出的边框与窗口存在色差（弧线处一圈淡色）。
+   统一为同一纯色配方后，交界处颜色连续 */
+.scloud-framed.scloud-blur {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 85%, transparent);
+  /* 模糊配方与浮层面板、状态栏统一（原 20px/1.2 与面板的 24px/1.3 并存） */
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+.scloud-topbar-group {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-element-gap);
+  pointer-events: none;
+}
+
+/* 左右组等宽，保证视觉对称 */
+.scloud-topbar-group-left,
+.scloud-topbar-group-right {
+  flex: 1;
+}
+
+.scloud-topbar-group-left {
+  justify-content: flex-start;
+}
+
+.scloud-topbar-group-right {
+  justify-content: flex-end;
+}
+
+.scloud-topbar-group-center {
+  flex-shrink: 0;
+}
+
+/* ============================================================
+ * 胶囊段 — 40px 高度容器，按钮 32px 居中，圆角全 20px
+ * ============================================================ */
+
+/* capsule - 统一纯色无阴影 */
+.scloud-topbar-left,
+.scloud-topbar-center,
+.scloud-topbar-right {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-element-gap);
+  height: 40px;
+  padding: 2px var(--scloud-element-gap);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high), white 15%);
+  overflow: hidden;
+  transition: background-color 0.2s;
+  /* 内容宽度常为小数，胶囊左缘落在小数坐标上；提升为合成层避免 100% 缩放下右缘丢 1px */
+  transform: translateZ(0);
+}
+
+:root.dark .scloud-topbar-left,
+:root.dark .scloud-topbar-center,
+:root.dark .scloud-topbar-right {
+background: var(--md-sys-color-surface-container-high);
+}
+
+/* 风格切换开启时，胶囊纯色 + 去掉阴影 */
+.scloud-topbar--bg .scloud-topbar-left,
+.scloud-topbar--bg .scloud-topbar-center,
+.scloud-topbar--bg .scloud-topbar-right {
+  background: var(--md-sys-color-surface-container);
+  box-shadow: none;
+}
+
+:root.dark .scloud-topbar--bg .scloud-topbar-left,
+:root.dark .scloud-topbar--bg .scloud-topbar-center,
+:root.dark .scloud-topbar--bg .scloud-topbar-right {
+  background: var(--md-sys-color-surface-container);
+  box-shadow: none;
+}
+
+/* 模糊开启时，胶囊按钮才透明 + backdrop-filter */
+.scloud-topbar--blur .scloud-topbar-left,
+.scloud-topbar--blur .scloud-topbar-center,
+.scloud-topbar--blur .scloud-topbar-right {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 72%, transparent);
+  /* 与浮层面板 / 边框统一：24px + 1.3 */
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+/* ============================================================
+ * 状态栏球体 — 与胶囊段同步背景色
+ * 天气/音乐/日历/上传球，收缩态背景随风格切换联动
+ * ============================================================ */
+
+/* 默认背景：surface-container-high */
+.scloud-weather-widget,
+.scloud-calendar-widget:not(.expanded),
+.scloud-upload-ball:not(.uploading):not(.has-error) {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high), white 15%);
+}
+
+/* 音乐球无曲目时使用彩色背景，与快启按钮风格一致 */
+.scloud-music-player:not(.expanded):not(.has-track) {
+  background: color-mix(in srgb, var(--md-sys-color-on-tertiary-container), white 15%);
+  color: var(--md-sys-color-tertiary-container);
+}
+
+/* 风格切换开启时：球体与胶囊一致切换为 surface-container */
+.scloud-topbar--bg .scloud-weather-widget,
+.scloud-topbar--bg .scloud-calendar-widget:not(.expanded),
+.scloud-topbar--bg .scloud-upload-ball:not(.uploading):not(.has-error) {
+  background: var(--md-sys-color-surface-container);
+}
+
+/* 模糊开启时：球体与胶囊一致半透明 + backdrop-filter */
+.scloud-topbar--blur .scloud-weather-widget,
+.scloud-topbar--blur .scloud-calendar-widget:not(.expanded),
+.scloud-topbar--blur .scloud-upload-ball:not(.uploading):not(.has-error) {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 72%, transparent);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+/* --- 胶囊段 icon-button：28px→32px 尺寸补偿 - 2px 外间距内缩 + 2px 居中 --- */
+/* 每个按钮自带背景圆，区分外层胶囊/球容器 */
+/* MD3 深色背景 + 亮色图标：primary/tertiary 饱和色，弃用 secondary(灰) */
+.scloud-topbar-left md-icon-button,
+.scloud-topbar-center md-icon-button,
+.scloud-topbar-right md-icon-button {
+  --md-icon-button-state-layer-width: 32px;
+  --md-icon-button-state-layer-height: 32px;
+  --md-icon-button-icon-size: 20px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+/* 左段：应用菜单 — 深底浅字 */
+.scloud-topbar-left md-icon-button {
+  background: color-mix(in srgb, var(--md-sys-color-on-primary-container), white 15%);
+  --md-icon-button-icon-color: var(--md-sys-color-primary-container);
+}
+
+/* 中段：快启按钮 — 深底浅字 */
+.scloud-topbar-center md-icon-button:nth-child(1) {
+  background: color-mix(in srgb, var(--md-sys-color-on-primary-container), white 15%);
+  --md-icon-button-icon-color: var(--md-sys-color-primary-container);
+}
+.scloud-topbar-center md-icon-button:nth-child(2) {
+  background: color-mix(in srgb, var(--md-sys-color-on-tertiary-container), white 15%);
+  --md-icon-button-icon-color: var(--md-sys-color-tertiary-container);
+}
+.scloud-topbar-center md-icon-button:nth-child(3) {
+  background: color-mix(in srgb, var(--md-sys-color-on-primary-container), white 15%);
+  --md-icon-button-icon-color: var(--md-sys-color-primary-container);
+}
+
+/* 右段：主题 — tertiary 深底，全屏 — primary 深底。
+   用 class 定位而非 :nth-child —— 胶囊内首位是上传球（本身不是 md-icon-button），
+   nth-child 编号会随元素增删错位 */
+.scloud-topbar-right md-icon-button.scloud-tray-btn--theme {
+  background: color-mix(in srgb, var(--md-sys-color-on-tertiary-container), white 15%);
+  --md-icon-button-icon-color: var(--md-sys-color-tertiary-container);
+}
+.scloud-topbar-right md-icon-button.scloud-tray-btn--fullscreen {
+  background: color-mix(in srgb, var(--md-sys-color-on-primary-container), white 15%);
+  --md-icon-button-icon-color: var(--md-sys-color-primary-container);
+}
+
+.scloud-topbar-left md-icon-button .scloud-icon,
+.scloud-topbar-center md-icon-button .scloud-icon,
+.scloud-topbar-right md-icon-button .scloud-icon {
+  font-size: 20px;
+  color: inherit;
+}
+
+/* icon-button 悬停态：on-container 色 state-layer */
+.scloud-topbar-left md-icon-button:hover,
+.scloud-topbar-center md-icon-button:hover,
+.scloud-topbar-right md-icon-button:hover {
+  --md-icon-button-state-layer-color: color-mix(in srgb, var(--md-sys-color-on-primary-container) 12%, transparent);
+  border-radius: 50%;
+}
+
+.scloud-topbar-left md-icon-button:active,
+.scloud-topbar-center md-icon-button:active,
+.scloud-topbar-right md-icon-button:active {
+  --md-icon-button-state-layer-color: color-mix(in srgb, var(--md-sys-color-on-primary-container) 18%, transparent);
+  border-radius: 50%;
+}
+
+.scloud-topbar-left md-icon-button:focus-visible,
+.scloud-topbar-center md-icon-button:focus-visible,
+.scloud-topbar-right md-icon-button:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+  border-radius: 50%;
+}
+
+/* 点击后清除 :focus 残留的 state layer（仅键盘导航 :focus-visible 才显示 outline） */
+.scloud-topbar-left md-icon-button:focus:not(:focus-visible),
+.scloud-topbar-center md-icon-button:focus:not(:focus-visible),
+.scloud-topbar-right md-icon-button:focus:not(:focus-visible) {
+  --md-icon-button-state-layer-color: transparent;
+  outline: none;
+}
+
+/* hover/active 交给内部 icon-button state-layer */
+
+/* 风格切换开启时：按钮背景不变，保持彩色 */
+
+/* 模糊开启时：按钮保持鲜亮，略加透明 */
+.scloud-topbar--blur .scloud-topbar-left md-icon-button,
+.scloud-topbar--blur .scloud-topbar-center md-icon-button,
+.scloud-topbar--blur .scloud-topbar-right md-icon-button,
+.scloud-topbar--blur .scloud-topbar-user {
+  opacity: 0.92;
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+/* ============================================================
+ * 左段 — 品牌文字 + 应用菜单
+ * ============================================================ */
+/* Left section: brand + apps button (uses unified element gap) */
+
+.scloud-topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 16px;
+  transition: background-color 0.15s, color 0.15s;
+  user-select: none;
+}
+
+.scloud-topbar-brand:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
+}
+
+.scloud-topbar-brand:active {
+  transform: scale(0.97);
+}
+
+/* 显示桌面激活态：高亮品牌文字 */
+.scloud-topbar-brand.desktop-active {
+  color: var(--md-sys-color-primary);
+}
+
+/* ============================================================
+ * 中段 — 快速启动按钮组
+ * ============================================================ */
+/* Center section uses unified element gap (inherited from base capsule) */
+
+.scloud-topbar-center md-icon-button.active {
+  background: color-mix(in srgb, var(--md-sys-color-on-primary-container), white 15%);
+  --md-icon-button-icon-color: var(--md-sys-color-primary-container);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-sys-color-primary) 40%, transparent);
+  border-radius: 50%;
+}
+
+/* ============================================================
+ * 右段 — 用户胶囊 + 系统托盘
+ * ============================================================ */
+/* Right section uses unified element gap (inherited from base capsule) */
+
+/* 右段 — 用户胶囊内图标按钮，28px→32px 尺寸补偿居中 */
+.scloud-topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-element-gap);
+  height: 32px;
+  padding: 0 var(--scloud-element-gap);
+  border-radius: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  --md-icon-button-icon-color: var(--md-sys-color-on-primary-container);
+  transition: background-color 0.15s;
+  /* 同外层胶囊：避免 100% 缩放下右缘亚像素接缝丢 1px */
+  transform: translateZ(0);
+}
+
+.scloud-topbar-user:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, var(--md-sys-color-primary-container));
+}
+
+/* 用户胶囊按下不缩放：反馈交给 hover 背景与内部按钮的 state layer */
+
+
+.scloud-topbar-user:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+/* 右段内部 icon-button 尺寸补偿 */
+.scloud-topbar-user md-icon-button {
+  --md-icon-button-state-layer-width: 24px;
+  --md-icon-button-state-layer-height: 24px;
+  --md-icon-button-icon-size: 18px;
+}
+
+.scloud-topbar-user md-icon-button .scloud-icon {
+  font-size: 18px;
+  transition: transform 0.2s ease;
+}
+
+/* 菜单展开时箭头旋转180度 */
+.scloud-topbar-user.user-menu-open md-icon-button .scloud-icon {
+  transform: rotate(180deg);
+}
+
+.scloud-topbar-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  /* 用户胶囊背景同为 primary-container，头像改用 primary 保证可见 */
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.scloud-topbar-username {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface);
+  font-weight: 500;
+  max-width: 100px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 600px) {
+  .scloud-topbar-username {
+    display: none;
+  }
+}
+/* ============================================================
+ * md-dialog 宽度档位
+ * 原先散落在各 TS 的 dialog.style.maxWidth / width 内联赋值里；
+ * 统一收在此处，见 docs/development/conventions.md 第 5 节。
+ * ============================================================ */
+.scloud-dialog--share {
+  max-width: 460px;
+}
+
+.scloud-dialog--save {
+  max-width: var(--scloud-dialog-max-width);
+  width: min(560px, 92vw);
+}
+/* ============================================================
+ * 媒体预览浮层（lib/file-open.ts）
+ * 原先由 TS 用三段 cssText 拼内联样式，含 rgba/#hex 字面量。
+ * ============================================================ */
+.media-preview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: var(--scloud-scrim-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--scloud-space-6);
+}
+
+.media-preview-media {
+  max-width: 92vw;
+  max-height: 88vh;
+  border-radius: var(--scloud-radius-md);
+  outline: none;
+}
+
+.media-preview-close {
+  position: absolute;
+  top: var(--scloud-space-4);
+  right: 20px;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: var(--scloud-overlay-control-bg);
+  color: var(--scloud-overlay-control-fg);
+  font-size: var(--scloud-text-2xl);
+  line-height: 1;
+  cursor: pointer;
+}

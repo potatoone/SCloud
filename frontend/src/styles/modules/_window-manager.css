@@ -1,0 +1,579 @@
+/* ============================================================
+ * 窗口管理器 (Window Manager)
+ * ============================================================ */
+
+/* 窗口层 — 默认从状态栏下方开始，四周留边距，不可越过状态栏 */
+.scloud-window-layer {
+  position: absolute;
+  top: var(--scloud-top-bar-height);
+  left: var(--scloud-edge-margin);
+  right: var(--scloud-edge-margin);
+  bottom: var(--scloud-edge-margin);
+  pointer-events: none;
+  z-index: 10;
+  transition: top 0.3s cubic-bezier(0.2, 0, 0, 1),
+    left 0.3s cubic-bezier(0.2, 0, 0, 1),
+    right 0.3s cubic-bezier(0.2, 0, 0, 1),
+    bottom 0.3s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 沉浸模式：根据状态栏停靠方向调整窗口层偏移 */
+/* 选择器限定到 shell 元素（同时有 data-topbar-pos 和 scloud-framed），避免通过 html 匹配导致框架模式被覆盖 */
+.scloud-shell[data-topbar-pos="bottom"]:not(.scloud-framed) .scloud-window-layer {
+  top: var(--scloud-edge-margin);
+  bottom: var(--scloud-top-bar-height);
+}
+.scloud-shell[data-topbar-pos="left"]:not(.scloud-framed) .scloud-window-layer {
+  top: var(--scloud-edge-margin);
+  left: var(--scloud-top-bar-height);
+}
+.scloud-shell[data-topbar-pos="right"]:not(.scloud-framed) .scloud-window-layer {
+  top: var(--scloud-edge-margin);
+  right: var(--scloud-top-bar-height);
+}
+
+/* 框架模式：.app-content 的 margin 已处理四周偏移，窗口层从 0 开始 */
+.scloud-framed .scloud-window-layer {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+/* 窗口 - QuickShell 风格半透明 */
+.scloud-window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--md-sys-color-surface);
+  border-radius: var(--scloud-radius-xl);
+  box-shadow: var(--scloud-shadow-lg);
+  overflow: hidden;
+  pointer-events: auto;
+  min-width: 320px;
+  min-height: 240px;
+  opacity: 1;
+  /* 不声明常驻 transform：identity transform 也会让窗口被独立光栅化，
+     当层的光栅化比例与设备 DPR 不一致（Windows 125%/150%）时，整窗按低比例
+     光栅化再放大 → 圆角弧线被插值放粗，出现毛边。
+     窗口内浮层（地址栏/工具栏下拉、框选）所需的 fixed 包含块改由 contain: paint
+     提供——语义一致（同样使窗口成为绝对/固定定位后代的包含块），且不触发独立光栅化 */
+  contain: paint;
+  /* 落位用 easeOutBack（y1 = 1.5）：窗口带明显而不夸张的回弹"弹"到位；
+     淡入更快，窗框先显现、内容错峰浮入 */
+  transition: opacity 0.2s cubic-bezier(0.2, 0, 0, 1),
+              transform 0.34s cubic-bezier(0.34, 1.5, 0.64, 1);
+}
+
+/* will-change 只在开合/吸附/缩放这些动态阶段声明：
+   常驻 will-change 会把窗口钉成合成层，而合成层上的圆角裁剪在 Windows/Chrome
+   走"快速裁剪"路径（关闭抗锯齿）→ 全屏/贴边时四角圆弧出现毛边。
+   静态窗口不声明 will-change，回落普通绘制路径，圆角裁剪带回抗锯齿 */
+.scloud-window.opening,
+.scloud-window.closing,
+.scloud-window.minimized,
+.scloud-window.snapping,
+.scloud-window.resizing {
+  will-change: opacity, transform;
+}
+
+/* 标题栏与内容层错峰渐显，内容额外从框内轻轻浮起 →
+   窗框落位、标题栏跟上、内容最后浮现，动作有层次和生命感 */
+.scloud-window-titlebar {
+  transition: opacity 0.2s ease 0.08s;
+}
+.scloud-window-content {
+  transition: opacity 0.22s ease 0.15s,
+              transform 0.26s cubic-bezier(0.34, 1.45, 0.64, 1) 0.12s;
+}
+
+/* 打开初始状态 — JS 创建后添加，双 rAF 后移除以触发 transition。
+   起点取自状态栏方向（默认 = 顶部停靠：自上方落下） */
+.scloud-window.opening {
+  opacity: 0;
+  transform: scale(0.9) translateY(-24px);
+  transition: none;
+}
+.scloud-window.opening .scloud-window-titlebar,
+.scloud-window.opening .scloud-window-content {
+  opacity: 0;
+}
+.scloud-window.opening .scloud-window-content {
+  transform: translateY(10px);
+}
+
+/* 关闭状态 — 朝状态栏方向加速收走（时长与 JS 移除 DOM 的 180ms 对齐） */
+.scloud-window.closing {
+  opacity: 0;
+  transform: scale(0.94) translateY(-18px);
+  pointer-events: none;
+  transition: opacity 0.14s cubic-bezier(0.4, 0, 1, 1),
+              transform 0.16s cubic-bezier(0.4, 0, 0.6, 1);
+}
+.scloud-window.closing .scloud-window-titlebar,
+.scloud-window.closing .scloud-window-content {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+:root.dark .scloud-window {
+background: var(--md-sys-color-surface);
+box-shadow: var(--scloud-shadow-lg);
+}
+
+/* 模糊开启时，窗口半透明 + backdrop-filter */
+:root.scloud-blur .scloud-window {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 85%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+/* 窗口标题栏也半透明 — 与窗口本体同基色、同透明度。
+   此前用 80% titlebar-bg（无模糊）而内容区为 85% surface + backdrop-filter，
+   两层透出量不同，在彩色壁纸上标题栏与内容区交界处会出现横向色带（阴影线） */
+:root.scloud-blur .scloud-window-titlebar {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 85%, transparent);
+}
+
+
+/* 最小化 — 朝状态栏方向"吸走"（收回带一点回弹）；恢复时走基类的回弹过渡
+   （默认 = 顶部停靠：向上收走） */
+.scloud-window.minimized {
+  opacity: 0;
+  transform: scale(0.62) translateY(-84px);
+  pointer-events: none;
+  transition: opacity 0.24s cubic-bezier(0.4, 0, 1, 1),
+              transform 0.32s cubic-bezier(0.34, 1.15, 0.64, 1);
+}
+.scloud-window.minimized .scloud-window-titlebar,
+.scloud-window.minimized .scloud-window-content {
+  transition: opacity 0.1s ease;
+}
+
+/* 窗口动画方向跟随状态栏停靠方向（:root[data-topbar-pos]，见 app-shell.ts）：
+   打开时从状态栏方向滑入，关闭/最小化时朝状态栏方向收走。
+   注意左右停靠的 closing 方向此前与语义相反（向内容区滑出），已一并修正 */
+:root[data-topbar-pos="bottom"] .scloud-window.opening {
+  transform: scale(0.9) translateY(24px);
+}
+:root[data-topbar-pos="bottom"] .scloud-window.closing {
+  transform: scale(0.94) translateY(18px);
+}
+:root[data-topbar-pos="bottom"] .scloud-window.minimized {
+  transform: scale(0.62) translateY(84px);
+}
+
+:root[data-topbar-pos="left"] .scloud-window.opening {
+  transform: scale(0.9) translateX(-24px);
+}
+:root[data-topbar-pos="left"] .scloud-window.closing {
+  transform: scale(0.94) translateX(-18px);
+}
+:root[data-topbar-pos="left"] .scloud-window.minimized {
+  transform: scale(0.62) translateX(-84px);
+}
+
+:root[data-topbar-pos="right"] .scloud-window.opening {
+  transform: scale(0.9) translateX(24px);
+}
+:root[data-topbar-pos="right"] .scloud-window.closing {
+  transform: scale(0.94) translateX(18px);
+}
+:root[data-topbar-pos="right"] .scloud-window.minimized {
+  transform: scale(0.62) translateX(84px);
+}
+
+/* Aero Snap 动画 — snap/restore/maximize 时由 JS 添加此类 */
+/* 特异性 (0,2,0) 高于 .scloud-window (0,1,0)；.resizing 同为 (0,2,0) 但源码顺序在后，会覆盖 .snapping */
+.scloud-window.snapping {
+  transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+              top 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+              width 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+              height 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+              /* 贴合角 圆角↔直角 随吸附形变平滑过渡 */
+              clip-path 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 0.22s cubic-bezier(0.2, 0, 0, 1),
+              transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 缩放拖拽中 — 极短过渡平滑鼠标离散事件，无明显延迟 */
+.scloud-window.resizing {
+  transition: left 0.08s linear,
+              top 0.08s linear,
+              width 0.08s linear,
+              height 0.08s linear;
+}
+
+/* 注：曾用 content-visibility: hidden 跳过拖拽期间的重内容渲染（textarea/docx），
+   但它会在恢复渲染时重置滚动容器的滚动位置（表现为拖动后滚动跳顶）。
+   现已移除，改由 lib/scroll-anchor 的精确滚动锚定在松手后恢复视野，
+   拖拽期间内容保持实时重排可见。 */
+
+/* 缩放拖拽期间同时停用窗口毛玻璃：backdrop 采样区每帧随尺寸重算开销大 */
+:root.scloud-blur .scloud-window.resizing {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: color-mix(in srgb, var(--md-sys-color-surface) 92%, transparent);
+}
+
+/* 最大化/吸附时保留圆角 */
+.scloud-window.maximized {
+  border-radius: var(--scloud-radius-xl);
+}
+
+/* 吸附/最大化窗口 — 去阴影，消除贴边处的阴影渐变"假缝" */
+.scloud-window.maximized,
+.scloud-window.snapped {
+  box-shadow: none;
+}
+
+/* 贴边/最大化窗口的圆角裁剪改由 clip-path 单独提供：
+   ① overflow: hidden 的圆角裁剪（RRect clip）在非整数 DPR 下圆弧边缘抗锯齿质量差；
+   ② 若 border-radius + overflow 与 clip-path 同时裁剪，同一条弧线会被双重裁剪、
+      抗锯齿叠加，角部出现毛边。
+   因此这里把 border-radius 归零（弧线只由 clip-path 产生），overflow 仍负责
+   矩形边界裁剪。这两类窗口本就无投影（box-shadow: none），clip-path 裁掉外溢
+   阴影无副作用；普通悬浮窗口保持 border-radius + overflow 裁剪，投影不受影响 */
+.scloud-window.maximized,
+.scloud-window.snapped {
+  border-radius: 0;
+  clip-path: inset(0 round var(--scloud-radius-xl));
+}
+
+/* 贴边（半屏/四角）时窗口自身的裁剪 ——
+   与屏幕边框四角"有连接"的角取直角，朝内的角（自由侧）保留 16px 圆角。
+   屏幕边框（.app-content）自身的圆角不动，屏幕角落位置的外观由它的弧线裁出。
+   round 四值顺序同 border-radius：左上 右上 右下 左下。
+   方向类由 window-manager.applySnap 按 snapState 挂上（SNAP_DIRS），
+   数值与 applySnap 的内联 clip-path 一致（内联优先，此处兜底）。
+   注意：这些规则必须排在 .scloud-window.snapped 之后（同特异性靠顺序取胜） */
+.scloud-window.snap-left {
+  /* 左半屏：左上/左下（屏幕左边缘的角）取直，右上/右下（朝内）圆角 */
+  clip-path: inset(0 round 0 var(--scloud-radius-xl) var(--scloud-radius-xl) 0);
+}
+.scloud-window.snap-right {
+  /* 右半屏：右上/右下（屏幕右边缘的角）取直，左上/左下（朝内）圆角 */
+  clip-path: inset(0 round var(--scloud-radius-xl) 0 0 var(--scloud-radius-xl));
+}
+.scloud-window.snap-tl {
+  /* 左上四分屏：仅左上（与屏幕左上角连接）取直 */
+  clip-path: inset(0 round 0 var(--scloud-radius-xl) var(--scloud-radius-xl) var(--scloud-radius-xl));
+}
+.scloud-window.snap-tr {
+  clip-path: inset(0 round var(--scloud-radius-xl) 0 var(--scloud-radius-xl) var(--scloud-radius-xl));
+}
+.scloud-window.snap-bl {
+  clip-path: inset(0 round var(--scloud-radius-xl) var(--scloud-radius-xl) var(--scloud-radius-xl) 0);
+}
+.scloud-window.snap-br {
+  clip-path: inset(0 round var(--scloud-radius-xl) var(--scloud-radius-xl) 0 var(--scloud-radius-xl));
+}
+
+/* 框架模式最大化：窗口占满内容区，四角交给内容区圆角裁出（已验收形态） */
+.scloud-framed .scloud-window.maximized {
+  clip-path: none;
+}
+
+/* Aero Snap 预览覆盖层 — 拖拽时显示半透明目标区域 */
+.scloud-snap-preview {
+  position: absolute;
+  visibility: hidden;
+  opacity: 0;
+background: color-mix(in srgb, var(--md-sys-color-primary) 15%, transparent);
+border: 1px solid var(--md-sys-color-primary);
+border-radius: var(--scloud-radius-xl);
+box-shadow: 0 0 0 1px color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent),
+0 4px 24px color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent);
+  pointer-events: none;
+  z-index: 9998;
+  transform: scale(0.97);
+  transition: opacity 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+              visibility 0s linear 0.18s,
+              transform 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+              left 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+              top 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+              width 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+              height 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 可见状态 — 由 JS 添加 .visible 类 */
+.scloud-snap-preview.visible {
+  visibility: visible;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+              visibility 0s,
+              transform 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+              left 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+              top 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+              width 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+              height 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 标题栏 */
+.scloud-window-titlebar {
+  position: relative; /* 标题栏内联提示（.scloud-titlebar-hint）的定位基准 */
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  padding: 2px 10px;
+  height: 32px;
+  background: var(--scloud-titlebar-bg);
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+/* ---- 标题栏中央的内联提示（保存成功 / 失败等就近反馈，替代全局 toast） ---- */
+.scloud-titlebar-hint {
+  /* 绝对定位到标题栏正中：不参与 flex 排布，长文件名 / 右侧控件都不会被挤动 */
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /* 起始略低 3px，淡入时轻微上浮 */
+  transform: translate(-50%, calc(-50% + 3px));
+  max-width: min(60%, 340px);
+  padding: 1px 10px;
+  border-radius: var(--scloud-radius-full);
+  font-size: var(--scloud-text-xs);
+  line-height: 1.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* 标题栏整体是拖拽区：提示不能吃掉鼠标事件 */
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.scloud-titlebar-hint.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+.scloud-titlebar-hint.is-success {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+.scloud-titlebar-hint.is-error {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+.scloud-titlebar-hint.is-info {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-window-titlebar:active {
+  cursor: grabbing;
+}
+
+/* 标题栏应用图标：16px 与 32px 薄标题栏匹配，固定尺寸不参与压缩 */
+.scloud-titlebar-icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-window-title {
+  /* 宽度自适应内容：由 .scloud-window-titlebar-spacer 撑开控件区，
+     使文件名与尾部模式标识成组紧邻靠左 */
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--scloud-text-base);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--md-sys-color-on-surface);
+}
+
+/* 撑开占位：把窗口控制按钮推到右侧 */
+.scloud-window-titlebar-spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 可点击标题（如编辑器文件标题 → 打开权限设置） */
+.scloud-window-title.clickable {
+  cursor: pointer;
+  border-radius: var(--scloud-radius-sm);
+  padding: 1px 4px;
+  margin-left: -4px;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.scloud-window-title.clickable:hover {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+
+/* 文件名尾部模式标识（编辑 / 预览）：编辑器窗口动态设置，见 setWindowMeta。
+   左移抵消标题栏 gap，视觉上紧贴文件名尾部 */
+.scloud-titlebar-mode {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-left: calc(var(--scloud-space-2) * -1);
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* display: flex 与 [hidden] 的 UA 规则特异性相同、作者样式优先，
+   不显式声明会让隐藏失效（空图标占位） */
+.scloud-titlebar-mode[hidden] {
+  display: none;
+}
+
+/* 独立权限 / 共享控件（可编辑文件）：文件名尾部按钮，点击弹出快捷菜单 */
+.scloud-titlebar-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--scloud-radius-sm);
+  background: transparent;
+  color: var(--md-sys-color-primary);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.scloud-titlebar-action:hover {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-primary);
+}
+
+.scloud-titlebar-action .scloud-icon {
+  font-size: 14px;
+}
+
+/* 同 .scloud-titlebar-mode：显式声明才能让 [hidden] 生效 */
+.scloud-titlebar-action[hidden] {
+  display: none;
+}
+
+/* ---- 实时编辑者（协作头像）：窗口控制按钮左侧 ---- */
+.scloud-window-collab {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  /* 头像相互叠压，像协作者列表一样紧凑 */
+  padding-left: 4px;
+}
+
+/* 同 .scloud-titlebar-mode：显式声明才能让 [hidden] 生效 */
+.scloud-window-collab[hidden] {
+  display: none;
+}
+
+.scloud-window-collab-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--md-sys-color-primary);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  text-transform: uppercase;
+  /* 相邻头像叠压并描边，保证在标题栏底色上可分辨 */
+  margin-left: -5px;
+  box-shadow: 0 0 0 1.5px var(--scloud-titlebar-bg);
+  user-select: none;
+}
+
+.scloud-window-collab-avatar:first-child {
+  margin-left: 0;
+}
+
+.scloud-window-collab-more {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 9px;
+}
+
+/* 窗口控制按钮 */
+.scloud-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* 自绘窗口控制按钮：20px 热区，悬浮圈(::before)放大到 26px 垫在图标下 */
+.scloud-window-ctrl {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}
+.scloud-window-ctrl::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: transparent;
+  transition: background 0.15s;
+}
+/* 图标抬到悬浮圈(::before)之上 */
+.scloud-window-ctrl > * {
+  position: relative;
+}
+.scloud-window-ctrl:hover::before {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
+}
+.scloud-window-ctrl:active::before {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 16%, transparent);
+}
+
+/* 窗口内容区（z-index: 0：内容整体固定在手柄之下，避免内容浮层盖住边缘热区） */
+.scloud-window-content {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  z-index: 0;
+  background: transparent;
+  min-height: 0;
+}
+
+/* 缩放手柄 — 8 方向边缘热区。
+   z-index 需高于窗口内容里的所有元素（含内容自身的浮层，例如 explorer 详情面板
+   在窄容器下的 z-index: 30）：否则内容会盖住边缘热区，导致窗口边缘无法拖动缩放 */
+.scloud-window-resize {
+  position: absolute;
+  z-index: 50;
+  touch-action: none;
+}
+/* 各方向定位与光标 */
+.scloud-window-resize.r-n  { top: -3px;    left: 8px;     right: 8px;    height: 8px;  cursor: ns-resize;  }
+.scloud-window-resize.r-s  { bottom: -3px; left: 8px;     right: 8px;    height: 8px;  cursor: ns-resize;  }
+.scloud-window-resize.r-e  { right: -3px;  top: 8px;      bottom: 8px;   width: 8px;   cursor: ew-resize;  }
+.scloud-window-resize.r-w  { left: -3px;   top: 8px;      bottom: 8px;   width: 8px;   cursor: ew-resize;  }
+.scloud-window-resize.r-ne { top: -3px;    right: -3px;   width: 14px;   height: 14px; cursor: nesw-resize; }
+.scloud-window-resize.r-nw { top: -3px;    left: -3px;    width: 14px;   height: 14px; cursor: nwse-resize; }
+.scloud-window-resize.r-se { bottom: -3px; right: -3px;   width: 14px;   height: 14px; cursor: nwse-resize; }
+.scloud-window-resize.r-sw { bottom: -3px; left: -3px;    width: 14px;   height: 14px; cursor: nesw-resize; }

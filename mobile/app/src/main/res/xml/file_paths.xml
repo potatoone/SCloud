@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileProvider 可共享目录声明（API 26-28 下载回退路径使用）。
+
+  与 DownloadManager.openLegacySink 的三处落盘位置一一对应：
+    - 公共「下载」目录            → <external-path path="Download/">
+    - 应用外部私有下载目录        → <external-files-path path="Download/">
+    - 应用内部 files 目录（兜底） → <files-path path=".">
+
+  authority 为 ${applicationId}.fileprovider，见 AndroidManifest 的 provider 声明
+  与 DownloadManager.toFileProviderUri 中的取值（${context.packageName}.fileprovider）。
+-->
+<paths>
+    <external-path name="legacy_downloads" path="Download/" />
+    <external-files-path name="app_external_downloads" path="Download/" />
+    <files-path name="app_files" path="." />
+</paths>

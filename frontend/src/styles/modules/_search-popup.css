@@ -1,0 +1,283 @@
+/* ============================================================
+ * Search Popup — 从搜索按钮缩放弹出的搜索面板
+ *
+ * 不使用 window-manager 窗口样式，而是一个独立的浮动搜索框，
+ * 从触发按钮位置以 scale 动画弹出，支持实时搜索与键盘导航。
+ * ============================================================ */
+
+/* ---- 遮罩层 ---- */
+/* 遮罩本身透明：只负责「延迟隐藏子树」（关闭 0.6s 后隐藏，与面板收起节奏对齐）
+   与捕获点击。不做整体 opacity 过渡 —— 祖先的透明度动画会让面板的
+   backdrop-filter 推迟到动画结束才渲染（观感为「搜索框先出现、模糊后附加」），
+   淡入淡出由面板自身的过渡承担。 */
+.scloud-search-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: transparent;
+  visibility: hidden;
+  transition: visibility 0.6s ease;
+}
+
+.scloud-search-overlay.visible {
+  visibility: visible;
+  /* 打开立即可见，不再等待过渡 */
+  transition: none;
+}
+
+/* ---- 面板主体 ---- */
+.scloud-search-panel {
+  position: fixed;
+  z-index: 10000;
+  /* 屏幕居中（略偏上，类似 Spotlight），宽度不超出视口 */
+  left: 50%;
+  top: 50%;
+  /* 收起态：窄胶囊（宽度 = 输入行高 56px），展开时从中间向两侧生长；
+     窄态下输入行只露出搜索图标，展开成完整搜索条 */
+  width: 56px;
+  max-height: min(480px, calc(100vh - 64px));
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--md-sys-color-surface-container-high);
+  /* 圆角取输入行高度的一半（56/2）：收起态是正圆胶囊，展开后与搜索条的
+     半高圆角同一口径，动画过程中也不再从胶囊圆角跳到更大的圆角 */
+  border-radius: 28px;
+  box-shadow: none;
+  opacity: 0;
+  /* 关闭态（收起）：宽度收缩与透明度淡出同 duration、同缓动，
+     从一开始就同步进行，不再"先缩成小药丸再消失" */
+  transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ---- 结果区：通知式展开 ----
+   外层 grid-template-rows 0fr → 1fr 控制高度延伸（时长与内容高度精确匹配），
+   内层负责裁剪与排布，折叠态无残留高度 */
+.scloud-search-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.42s cubic-bezier(0.2, 0.9, 0.1, 1);
+  /* 定位并压在模糊背景层之上：绝对定位的 bg 层会盖住静态内容 */
+  position: relative;
+  z-index: 1;
+}
+
+.scloud-search-panel:not(.collapsed) .scloud-search-body {
+  grid-template-rows: 1fr;
+}
+
+.scloud-search-body-inner {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.scloud-search-panel:not(.collapsed) .scloud-search-body-inner {
+  opacity: 1;
+}
+
+/* 收起时隐藏输入行下边框，让胶囊更纯净 */
+.scloud-search-panel.collapsed .scloud-search-input-row {
+  border-bottom-color: transparent;
+}
+
+/* 展开态：从窄胶囊生长到完整宽度（宽度过渡即"从短变长"） */
+.scloud-search-overlay.visible .scloud-search-panel {
+  width: min(560px, calc(100vw - 32px));
+  opacity: 1;
+  /* 展开用稍快、前段冲出的缓动；收起在基础规则里单独放慢。
+     打开不做 opacity 过渡（0s）：面板与模糊背景首帧即完整呈现，
+     避免透明度动画让 backdrop-filter 延后渲染；关闭仍保留淡出。 */
+  transition: width 0.52s cubic-bezier(0.2, 0.9, 0.1, 1),
+              opacity 0s;
+}
+
+/* ---- 搜索输入行 ---- */
+.scloud-search-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  height: 56px;
+  /* 右侧收窄，让 X 贴合右端圆弧 */
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  flex-shrink: 0;
+  /* 定位并压在模糊背景层之上：绝对定位的 bg 层会盖住静态内容 */
+  position: relative;
+  z-index: 1;
+}
+
+.scloud-search-input-icon {
+  font-size: var(--scloud-icon-lg);
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.scloud-search-input {
+  min-width: 0;
+  width: 0;
+  flex: 1 1 0%;
+  /* 圆角不能过大：容器形状会被用于内部 outline 元素宽度，还会决定内容内边距 */
+  --md-outlined-text-field-container-shape: 12px;
+  /* 无缝融入胶囊：去掉字段自带描边 */
+  --md-outlined-text-field-outline-width: 0px;
+  --md-outlined-text-field-hover-outline-width: 0px;
+  --md-outlined-text-field-focus-outline-width: 0px;
+  --md-outlined-text-field-outline-color: transparent;
+  --md-outlined-text-field-hover-outline-color: transparent;
+  --md-outlined-text-field-focus-outline-color: transparent;
+  --md-outlined-text-field-input-text-color: var(--md-sys-color-on-surface);
+}
+
+.scloud-search-close {
+  --md-icon-button-icon-size: 24px;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 对齐按钮图标尺寸，否则继承的 24px 基础字号配合错位会导致字形偏出盒子 */
+.scloud-search-close .scloud-icon {
+  font-size: 24px;
+}
+
+/* ---- 结果列表 ---- */
+.scloud-search-results {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--scloud-space-1) 0;
+  min-height: 80px;
+  max-height: 360px;
+}
+
+/* ---- 单个结果项 ---- */
+.scloud-search-item {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding: var(--scloud-space-2) var(--scloud-space-4);
+  cursor: pointer;
+  transition: background-color 100ms ease;
+  /* 逐项浮现，延迟由 JS 按序号设置（通知列表依次展开的观感） */
+  animation: scloud-search-item-in 0.26s cubic-bezier(0.2, 0.9, 0.1, 1) backwards;
+}
+
+@keyframes scloud-search-item-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+.scloud-search-item:hover,
+.scloud-search-item.selected {
+  background-color: var(--md-sys-color-surface-container-highest);
+}
+
+.scloud-search-item.selected {
+  background-color: var(--md-sys-color-secondary-container);
+}
+
+.scloud-search-item-icon {
+  font-size: var(--scloud-icon-lg);
+  color: var(--md-sys-color-primary);
+  flex-shrink: 0;
+}
+
+.scloud-search-item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scloud-search-item-name {
+  font-size: var(--scloud-text-md);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scloud-search-item-name mark {
+  background: transparent;
+  color: var(--md-sys-color-primary);
+  font-weight: 700;
+}
+
+.scloud-search-item-meta {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 空状态 ---- */
+.scloud-search-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--scloud-space-2);
+  padding: var(--scloud-space-6);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 替代 search-popup.ts 中的 JS 内联样式 */
+.scloud-search-empty .scloud-icon {
+  font-size: var(--scloud-icon-2xl);
+  opacity: 0.5;
+}
+
+.scloud-search-empty span {
+  font-size: var(--scloud-text-sm);
+}
+
+/* ---- 底部提示 ---- */
+.scloud-search-footer {
+  display: flex;
+  align-items: center;
+  padding: var(--scloud-space-2) var(--scloud-space-4);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+/* ---- 模糊模式支持 ----
+   模糊背景由尺寸固定的 .scloud-search-panel-bg 层承担：
+   若直接放在面板上，面板的 width/height 过渡期间浏览器会推迟渲染
+   backdrop-filter，待过渡结束才补上模糊（观感为"先出现、模糊后附加"）。
+   bg 层尺寸固定为展开态、不参与动画，只在面板内被裁剪 → 模糊从首帧即就位。 */
+:root.scloud-blur .scloud-search-panel {
+  background: transparent;
+}
+
+.scloud-search-panel-bg {
+  display: none;
+}
+
+:root.scloud-blur .scloud-search-panel-bg {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  translate: -50% 0;
+  /* 背景层沉底：输入行 / 结果区用 z-index: 1 压在其上 */
+  z-index: 0;
+  /* 固定为展开态尺寸：面板收起为窄胶囊时由面板 overflow 裁剪 */
+  width: min(560px, calc(100vw - 32px));
+  height: min(480px, calc(100vh - 64px));
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 55%, transparent);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  /* 提示合成器提前准备 backdrop 层，避免首帧短暂无模糊 */
+  will-change: backdrop-filter;
+  pointer-events: none;
+}

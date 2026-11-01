@@ -1,0 +1,582 @@
+/* ============================================================
+ * 音乐播放器 — 方形封面 + 控制区覆盖封面底部 + 封面取色
+ *
+ * 设计灵感：原生安卓 Material You 音乐播放器
+ * - 方形封面占据面板上半部分
+ * - 曲名 + 控制 覆盖在封面底部区域
+ *   底部渐变 scrim 保证前景元素可读性
+ * - 进度条位于控制按钮下方（ctrls 下），音量条位于播放列表 head 中间。
+ * - 曲名/控制按钮/进度文字根据封面底部亮度动态取色（on-cover），
+ *   标题/关闭按钮根据封面顶部亮度独立取色（on-head），互不影响。
+ *   播放按钮使用对比色（accent / on-accent）。
+ * - 面板内所有元素禁止使用纯黑白，取色时全部带 accent 色调。
+ * - 波形紧挨叉号左边，5 条柱条，最高 12px 最低 2px。
+ * - 无控件阴影。无封面时 overlay 透明不遮挡默认音符。
+ * ============================================================ */
+
+/* ---- 取色主题变量（默认回退值，JS 动态覆写） ---- */
+.scloud-music-panel {
+  --music-accent: var(--md-sys-color-primary);
+  --music-on-accent: var(--md-sys-color-on-primary);
+  --music-on-accent-hover: var(--md-sys-color-on-primary);
+  --music-accent-container: var(--md-sys-color-primary-container);
+  --music-on-accent-container: var(--md-sys-color-on-primary-container);
+  --music-on-cover: color-mix(in srgb, #ffffff 85%, var(--md-sys-color-primary));
+  --music-on-head: var(--md-sys-color-on-surface-variant);
+  --music-scrim: color-mix(in srgb, #000000 88%, var(--md-sys-color-primary));
+  --music-play-btn-bg: var(--md-sys-color-primary-container);
+  --music-activated-bg: transparent;
+  --music-activated-fg: var(--md-sys-color-on-surface-variant);
+  --music-surface: var(--md-sys-color-surface-container-low);
+  --music-on-surface: var(--md-sys-color-on-surface);
+  --music-on-surface-variant: var(--md-sys-color-on-surface-variant);
+  --music-outline-variant: var(--md-sys-color-outline-variant);
+  --music-surface-container: var(--md-sys-color-surface-container);
+  --music-surface-container-high: var(--md-sys-color-surface-container-high);
+  /* 列表按钮低对比默认色：日间浅色（深色文字35%透明）、夜间深色（浅色文字35%透明），悬浮恢复 accent */
+  --music-icon-dim: color-mix(in srgb, var(--md-sys-color-on-surface) 35%, transparent);
+}
+
+/* 收缩态：胶囊内 32px 圆形按钮 */
+.scloud-music-player {
+  position: relative;
+  z-index: 1200;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  overflow: visible;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+/* 独立浮动面板 — 挂载到 body，fixed 定位由 JS 计算 left/top */
+.scloud-music-panel {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--music-surface);
+  color: var(--music-on-surface);
+  cursor: default;
+  box-shadow: none;
+  overflow: hidden;
+  z-index: 1300;
+  pointer-events: none;
+  transition:
+    left 0.3s cubic-bezier(.2, 0, 0, 1),
+    top 0.3s cubic-bezier(.2, 0, 0, 1),
+    width 0.3s cubic-bezier(.2, 0, 0, 1),
+    height 0.3s cubic-bezier(.2, 0, 0, 1),
+    border-radius 0.3s cubic-bezier(.2, 0, 0, 1),
+    background-color 0.35s ease,
+    box-shadow 0.25s ease;
+}
+
+/* 展开态：精致紧凑面板 */
+.scloud-music-panel.expanded {
+  width: 320px;
+  height: min(540px, calc(100vh - 64px));
+  max-width: calc(100vw - var(--scloud-space-8));
+  border-radius: var(--scloud-radius-xl);
+  pointer-events: auto;
+  box-shadow: none;
+}
+
+/* 有曲目时收缩态高亮为 primary 色 */
+.scloud-music-player.has-track {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border-color: transparent;
+}
+/* 播放时收缩态使用浅色背景 */
+.scloud-music-player.playing {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+/* FAB 图标层 — 收缩态显示在圆球中央 */
+.scloud-music-fab-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.scloud-music-player.expanded .scloud-music-fab-layer {
+  opacity: 0.5;
+  transform: scale(0.85);
+}
+.scloud-music-fab-layer .fab-icon { font-size: var(--scloud-icon-lg); }
+/* 播放时音符持续旋转 */
+.scloud-music-player.playing .fab-icon {
+  animation: scloud-music-spin 3s linear infinite;
+}
+@keyframes scloud-music-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 面板层 — 展开时淡入显示播放器内容 */
+.scloud-music-panel-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0s ease 0s;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.scloud-music-panel.expanded .scloud-music-panel-layer {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.22s ease 0.06s;
+}
+
+/* ============================================================
+ * 方形封面区 — 占面板上半部分，控制区覆盖底部
+ * ============================================================ */
+.scloud-music-cover-area {
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 280px;
+  overflow: hidden;
+}
+
+/* 方形封面图片 */
+.scloud-music-cover-img {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  transition: background-image 0.4s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 无封面时：大号音符图标居中，下移，浅深色背景 */
+.scloud-music-cover-img.no-cover {
+  background: var(--music-surface-container);
+  align-items: flex-start;
+  padding-top: var(--scloud-space-6);
+}
+.scloud-music-cover-img.no-cover .scloud-icon {
+  font-size: 72px;
+  color: var(--music-on-surface-variant);
+  opacity: 0.35;
+}
+
+/* ============================================================
+ * 头部 — 浮于封面顶部，标题作为取色 badge
+ * ============================================================ */
+.scloud-music-head {
+  position: absolute;
+  top: var(--scloud-space-2);
+  left: var(--scloud-space-2);
+  right: var(--scloud-space-2);
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0 var(--scloud-space-1);
+  flex-shrink: 0;
+}
+
+/* 标题 — 独立取色，基于封面顶部区域亮度 */
+.scloud-music-head-title {
+  font-size: var(--scloud-text-xs);
+  font-weight: 600;
+  color: var(--music-on-head);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  padding: var(--scloud-space-1) var(--scloud-space-2);
+  border-radius: var(--scloud-radius-md);
+  transition: background-color 0.2s ease, color 0.2s ease;
+  user-select: none;
+  margin-top: var(--scloud-space-1);
+  margin-right: var(--scloud-space-1);
+}
+.scloud-music-head-title:hover {
+  background: var(--music-surface-container-high);
+}
+
+/* 取色激活态 — 毛玻璃 badge（日间取色时显示半透明背景+模糊，夜间透明无差异） */
+.scloud-music-head-title.activated {
+  background: var(--music-activated-bg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--music-activated-fg);
+}
+
+/* 关闭按钮 — 独立取色，缩小尺寸 */
+.scloud-music-head md-icon-button {
+  color: var(--music-on-head);
+  --md-icon-button-icon-color: var(--music-on-head);
+  --md-icon-button-hover-icon-color: var(--music-accent);
+  --md-icon-button-container-size: 26px;
+  --md-icon-button-icon-size: 16px;
+  --md-icon-button-state-layer-height: 30px;
+  --md-icon-button-state-layer-width: 30px;
+  flex-shrink: 0;
+}
+
+/* 无封面时：头部用主题色（不取色） */
+.scloud-music-cover-area.no-cover-bg .scloud-music-head-title {
+  color: var(--music-on-surface-variant);
+}
+.scloud-music-cover-area.no-cover-bg .scloud-music-head md-icon-button {
+  color: var(--music-on-surface-variant);
+  --md-icon-button-icon-color: var(--music-on-surface-variant);
+  --md-icon-button-hover-icon-color: var(--music-accent);
+}
+
+/* 空状态时：头部回归正常流式布局。
+   必须重置绝对定位残留的 top/left/right，否则 relative 下它们仍会生效，
+   使头部整体右下偏移 8px、关闭按钮溢出面板被 overflow 裁切。 */
+.scloud-music-head.head-static {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  margin: var(--scloud-space-2) var(--scloud-space-2) 0;
+  background: none;
+}
+.scloud-music-head.head-static .scloud-music-head-title {
+  color: var(--music-on-surface-variant);
+  cursor: default;
+}
+.scloud-music-head.head-static .scloud-music-head-title:hover {
+  background: none;
+}
+.scloud-music-head.head-static md-icon-button {
+  color: var(--music-on-surface-variant);
+  --md-icon-button-icon-color: var(--music-on-surface-variant);
+  --md-icon-button-hover-icon-color: var(--music-accent);
+  --md-icon-button-container-size: 26px;
+  --md-icon-button-icon-size: 16px;
+  --md-icon-button-state-layer-height: 30px;
+  --md-icon-button-state-layer-width: 30px;
+}
+
+/* 空状态 */
+.scloud-music-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--scloud-space-3);
+  padding: var(--scloud-space-8);
+  text-align: center;
+  color: var(--music-on-surface-variant);
+}
+.scloud-music-empty p { margin: 0; font-size: var(--scloud-text-md); }
+.scloud-music-empty small { font-size: var(--scloud-text-sm); opacity: 0.8; }
+
+/* ============================================================
+ * 封面底部覆盖层 — 曲名 + 控制
+ * ============================================================ */
+.scloud-music-cover-overlay {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 45%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: linear-gradient(to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--music-scrim) 15%, transparent) 25%,
+    color-mix(in srgb, var(--music-scrim) 40%, transparent) 50%,
+    color-mix(in srgb, var(--music-scrim) 65%, transparent) 75%,
+    color-mix(in srgb, var(--music-scrim) 78%, transparent) 100%);
+  pointer-events: auto;
+}
+
+/* 无封面时覆盖层透明，不遮挡默认音符背景 */
+.scloud-music-cover-area.no-cover-bg .scloud-music-cover-overlay {
+  background: none;
+}
+
+/* 曲名区 */
+.scloud-music-hero {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 var(--scloud-space-6) var(--scloud-space-1);
+  width: 100%;
+}
+
+/* 曲名 — 封面取色后浅色前景，缩短宽度使超长更早滚动 */
+.scloud-music-title {
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+  text-align: center;
+  max-width: 200px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--music-on-cover);
+  letter-spacing: 0;
+}
+
+/* 超长滚动：文字左移再回，无缝循环 */
+.scloud-music-title.scroll {
+  text-overflow: clip;
+  justify-content: flex-start;
+  display: flex;
+}
+.scloud-music-title.scroll span {
+  display: inline-block;
+  flex-shrink: 0;
+  white-space: nowrap;
+  animation: scloud-title-scroll var(--scroll-duration, 6s) linear infinite;
+}
+@keyframes scloud-title-scroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(calc(-1 * var(--scroll-distance, 100px))); }
+}
+
+/* 无封面时曲名用主题色（不取色） */
+.scloud-music-cover-area.no-cover-bg .scloud-music-title {
+  color: var(--music-on-surface-variant);
+}
+
+/* ============================================================
+ * 控制按钮区 — 覆盖在封面上
+ * ============================================================ */
+.scloud-music-ctrls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: var(--scloud-space-1) var(--scloud-space-2) var(--scloud-space-2);
+  flex-shrink: 0;
+}
+.scloud-music-ctrls md-icon-button {
+  color: var(--music-on-cover);
+  --md-icon-button-icon-color: var(--music-on-cover);
+  --md-icon-button-hover-icon-color: var(--music-accent);
+}
+
+/* 无封面时控制按钮用主题色（不取色） */
+.scloud-music-cover-area.no-cover-bg .scloud-music-ctrls md-icon-button {
+  color: var(--music-on-surface-variant);
+  --md-icon-button-icon-color: var(--music-on-surface-variant);
+  --md-icon-button-hover-icon-color: var(--music-accent);
+}
+
+/* 中心播放按钮 — 背景变浅的 accent 色，图标浅色 */
+.scloud-music-play-btn {
+  --md-icon-button-icon-size: 26px;
+  --md-icon-button-container-size: 40px;
+  background: var(--music-play-btn-bg, var(--md-sys-color-primary-container));
+  color: var(--music-on-accent, var(--md-sys-color-on-primary-container));
+  --md-icon-button-icon-color: var(--music-on-accent, var(--md-sys-color-on-primary-container));
+  --md-icon-button-hover-icon-color: var(--music-on-accent-hover, var(--md-sys-color-on-primary));
+  border-radius: 50%;
+  margin: 0 var(--scloud-space-2);
+}
+.scloud-music-play-btn .scloud-icon {
+  font-size: 26px;
+  color: var(--music-on-accent, var(--md-sys-color-on-primary-container));
+}
+
+/* 无封面时播放按钮用主题色（不取色），和其他无封面控件一致 */
+.scloud-music-cover-area.no-cover-bg .scloud-music-play-btn {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  --md-icon-button-icon-color: var(--md-sys-color-on-primary-container);
+  --md-icon-button-hover-icon-color: var(--md-sys-color-on-primary-container);
+}
+.scloud-music-cover-area.no-cover-bg .scloud-music-play-btn .scloud-icon {
+  color: var(--md-sys-color-on-primary-container);
+}
+
+/* ============================================================
+ * 进度区 — 位于控制按钮下方，左右时间 + 进度条
+ * ============================================================ */
+.scloud-music-prog-area {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  padding: 0 var(--scloud-space-3) var(--scloud-space-2);
+  flex-shrink: 0;
+}
+.scloud-music-prog-area span {
+  font-size: var(--scloud-text-xs);
+  color: var(--music-on-cover);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  min-width: 32px;
+  text-align: center;
+}
+.scloud-music-prog-area md-slider {
+  flex: 1;
+  min-width: 0;
+}
+/* 无封面时进度区文字用主题色（不取色） */
+.scloud-music-cover-area.no-cover-bg .scloud-music-prog-area span {
+  color: var(--music-on-surface-variant);
+}
+
+/* ============================================================
+ * 播放列表 — 进度条嵌入 head 中间
+ * ============================================================ */
+.scloud-music-pl {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.scloud-music-pl-head {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  padding: var(--scloud-space-1) var(--scloud-space-3);
+  font-size: var(--scloud-text-xs);
+  font-weight: 600;
+  color: var(--music-on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+.scloud-music-pl-head-title {
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.scloud-music-pl-head-title:hover {
+  color: var(--music-accent);
+}
+.scloud-music-pl-head md-icon-button {
+  color: var(--music-icon-dim);
+  --md-icon-button-icon-color: var(--music-icon-dim);
+  --md-icon-button-hover-icon-color: var(--music-accent);
+  --md-icon-button-container-size: 26px;
+  --md-icon-button-icon-size: 12px;
+  --md-icon-button-state-layer-height: 30px;
+  --md-icon-button-state-layer-width: 30px;
+  flex-shrink: 0;
+}
+.scloud-music-pl-head md-icon-button .scloud-icon {
+  font-size: 16px;
+}
+/* 音量条嵌入 head 中间 */
+.scloud-music-pl-head-vol {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  min-width: 0;
+}
+.scloud-music-pl-head-vol .scloud-icon {
+  font-size: var(--scloud-icon-sm);
+  color: var(--music-on-surface-variant);
+  flex-shrink: 0;
+}
+.scloud-music-pl-head-vol md-slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.scloud-music-pl-list {
+  overflow-y: auto;
+  padding: 0 var(--scloud-space-2) var(--scloud-space-2);
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.scloud-music-pl-item {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0 var(--scloud-space-2);
+  border-radius: var(--scloud-radius-lg);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.scloud-music-pl-item:hover {
+  background-color: color-mix(in srgb, var(--music-accent) 15%, var(--music-surface));
+}
+.scloud-music-pl-item.current {
+  background-color: var(--music-accent-container);
+  color: var(--music-on-accent-container);
+}
+/* 当前项悬浮：accent-container 与 accent 之间的中间色 */
+.scloud-music-pl-item.current:hover {
+  background-color: color-mix(in srgb, var(--music-accent) 25%, var(--music-accent-container));
+}
+.scloud-music-pl-item .pl-state {
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--scloud-text-md) - 1px);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--music-on-surface-variant);
+}
+.scloud-music-pl-item.current .pl-state {
+  color: var(--music-on-accent-container);
+}
+/* 播放列表项内波形 — 紧挨叉号左边，5 条柱条，最高 12px 最低 2px */
+.pl-viz {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 12px;
+  flex-shrink: 0;
+  margin-right: var(--scloud-space-1);
+}
+.pl-viz-bar {
+  width: 2px;
+  min-height: 2px;
+  border-radius: 0;
+  background: var(--music-on-accent-container);
+  transition: height 0.08s linear;
+}
+.scloud-music-pl-item .pl-name {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(var(--scloud-text-md) - 1px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scloud-music-pl-item .pl-remove md-icon-button {
+  color: var(--music-icon-dim);
+  --md-icon-button-icon-color: var(--music-icon-dim);
+  --md-icon-button-hover-icon-color: var(--music-accent);
+  --md-icon-button-container-size: 22px;
+  --md-icon-button-icon-size: 10px;
+  --md-icon-button-state-layer-height: 26px;
+  --md-icon-button-state-layer-width: 26px;
+}
+.scloud-music-pl-item .pl-remove md-icon-button .scloud-icon {
+  font-size: 14px;
+}

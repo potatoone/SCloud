@@ -1,0 +1,1163 @@
+/* ============================================================
+ * 天气 & 日历球容器 (顶部状态栏右侧)
+ * ============================================================ */
+
+/* 天气球容器 */
+.scloud-topbar-weather {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 40px;
+}
+
+/* 天气球 — 胶囊形，点击展开卡片 */
+.scloud-weather-widget {
+  position: relative;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 40px;
+  padding: 0 10px;
+  /* 兜底：宽度永远不小于内容（含内边距），防止几何取整写入的内联宽度挤掉右侧留白 */
+  min-width: max-content;
+  border-radius: var(--scloud-radius-2xl);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+
+
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.2s;
+  /* 温度文字宽度常为小数；提升合成层避免 100% 缩放下右缘丢 1px */
+  transform: translateZ(0);
+}
+
+/* hover 交给内部 state-layer */
+
+.scloud-weather-ball {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.scloud-weather-ball .scloud-icon {
+  font-size: 20px;
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.scloud-weather-temp {
+  font-size: var(--scloud-text-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 展开态：卡片 fixed 对齐屏幕左侧；向贴合边外扩 1px 盖住边框弧线，只露卡片自己的抗锯齿边 */
+.scloud-weather-card {
+position: fixed;
+top: calc(var(--scloud-top-bar-height) - 1px);
+left: calc(var(--scloud-edge-margin) - 1px);
+width: 378px;
+max-width: calc(100vw - 16px);
+height: calc(100vh - var(--scloud-top-bar-height) - var(--scloud-edge-margin) + 2px);
+border-radius: var(--scloud-radius-xl);
+/* 浮层统一底色：不透明 container-low（原 surface-container-lowest，
+   与主题 / 用户 / 上传 / 启动器面板不是同一档）；模糊模式下由 _blur.css 加毛玻璃 */
+background: var(--md-sys-color-surface-container-low);
+box-shadow: none;
+overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  z-index: 1201;
+}
+
+/* 展开动画 — 仅在非 hidden 且非 closing 时触发 */
+.scloud-weather-card:not(.hidden):not(.closing) {
+  animation: var(--scloud-weather-in, scloud-weather-slide-in 0.25s cubic-bezier(0.2, 0, 0, 1));
+}
+
+/* 退出动画 */
+.scloud-weather-card.closing {
+  display: flex !important;
+  animation: var(--scloud-weather-out, scloud-weather-slide-out 0.2s cubic-bezier(0.4, 0, 1, 1) both);
+}
+
+.scloud-weather-card.hidden {
+  display: none;
+}
+
+@keyframes scloud-weather-slide-in {
+  from { opacity: 0; transform: translateX(-100%); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes scloud-weather-slide-out {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(-100%); }
+}
+
+/* ===== 面板切换 Tab 栏 ===== */
+.scloud-weather-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 10px 12px 6px;
+  flex-shrink: 0;
+}
+
+.scloud-weather-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 17px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.scloud-weather-tab .scloud-icon {
+  font-size: 18px;
+}
+
+.scloud-weather-tab:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+}
+
+.scloud-weather-tab.active {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+/* 面板容器 — 二级卡片，包裹三个 tab 面板 */
+.scloud-weather-panels {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0 12px 12px;
+  padding: 0 12px;
+  border-radius: var(--scloud-radius-lg);
+  background: var(--md-sys-color-surface-container);
+  position: relative;
+  isolation: isolate;
+  transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 滚动层 — 上下间距作为内间距随内容滚动；隐藏滚动条，仅滚轮/触摸板滚动 */
+.scloud-weather-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.scloud-weather-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* ===== 天气面板主题变量 — 日间（默认）/ 夜间（:root.dark） ===== */
+/* 日间：浅色场景底色 + 半透明白卡片 + 深色文字 */
+.scloud-weather-panels.weather-active {
+  background: var(--weather-bg-light, #ECEFF1);
+  --wf-card: rgba(255, 255, 255, 0.78);
+  --wf-text: #1b1c1e;
+  --wf-text-2: #3c4043;
+  --wf-sub: rgba(0, 0, 0, 0.55);
+  --wf-line: rgba(0, 0, 0, 0.12);
+  --wf-track: rgba(0, 0, 0, 0.08);
+  --wf-hover: rgba(0, 0, 0, 0.05);
+  --wf-hover-strong: rgba(0, 0, 0, 0.1);
+  --wf-green: #5da838;
+  --wf-purple: #7e6bb5;
+}
+
+/* 夜间：深色场景底色 + 近黑卡片 + 浅色文字 */
+:root.dark .scloud-weather-panels.weather-active {
+  background: var(--weather-bg-dark, #2b2b31);
+  --wf-card: rgba(20, 22, 26, 0.92);
+  --wf-text: #f5f6f8;
+  --wf-text-2: #dfe3e8;
+  --wf-sub: rgba(255, 255, 255, 0.6);
+  --wf-line: rgba(255, 255, 255, 0.14);
+  --wf-track: rgba(255, 255, 255, 0.1);
+  --wf-hover: rgba(255, 255, 255, 0.06);
+  --wf-hover-strong: rgba(255, 255, 255, 0.14);
+  --wf-green: #8fd14f;
+  --wf-purple: #b9a7e8;
+}
+
+/* 场景遮罩 — 夜间压暗动画背景；日间不加深 */
+.scloud-weather-panels.weather-active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: none;
+  pointer-events: none;
+}
+
+:root.dark .scloud-weather-panels.weather-active::after {
+  background: linear-gradient(180deg, rgba(14, 16, 20, 0.2) 0%, rgba(14, 16, 20, 0.45) 55%, rgba(14, 16, 20, 0.62) 100%);
+}
+
+/* 天气场景 SVG — 绝对定位铺满二级容器，SMIL 驱动动画 */
+.scloud-weather-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 面板容器 — 短内容时拉伸填满（卡片贴底生效），长内容时自然增长并滚动 */
+.scloud-weather-panel {
+  display: none;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 0;
+  gap: var(--scloud-space-3);
+  position: relative;
+  z-index: 1;
+}
+
+.scloud-weather-panel.active {
+  display: flex;
+}
+
+/* ===== 信息面板 ===== */
+.scloud-weather-info-panel {
+  padding: var(--scloud-space-5) var(--scloud-space-4);
+  gap: var(--scloud-space-3);
+}
+
+.scloud-info-row {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding: 10px 14px;
+  border-radius: var(--scloud-radius-lg);
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.scloud-info-row .scloud-icon {
+  font-size: 20px;
+  color: var(--md-sys-color-primary);
+}
+
+.scloud-info-row-label {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.scloud-info-row-value {
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ===== 日历面板（迷你日历徽章今日卡 + 月历卡片，纯 MD token 自适应明暗） ===== */
+.scloud-weather-calendar-panel {
+  padding: 4px;
+  gap: 10px;
+}
+
+.scloud-cal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.scloud-cal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--scloud-radius-lg);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+/* 月历卡（面板中最后一张卡）：填满剩余高度，网格垂直居中、日程区贴底，
+   避免面板高度充裕时卡片下方出现大片空白 */
+.scloud-cal-card:last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+/* 今日卡片：迷你日历徽章（红色星期头 + 大日期，像真实日历页） */
+.scloud-cal-today {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.scloud-cal-badge {
+  width: 58px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--md-sys-color-surface-container-highest);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant);
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.scloud-cal-badge-head {
+  padding: 2px 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.scloud-cal-badge-day {
+  padding: 3px 0 5px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--md-sys-color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.scloud-cal-todaymeta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.scloud-cal-todaytag {
+  display: inline-flex;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.scloud-cal-todayline {
+  font-size: var(--scloud-text-md);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-cal-todayline.sub {
+  font-size: var(--scloud-text-xs);
+  font-weight: 400;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 月历卡片：导航行（月份大字 + 年份小字在左，控件在右） */
+.scloud-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.scloud-cal-monthlabel {
+  flex: 1;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.scloud-cal-monthlabel b {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-cal-monthlabel i {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-cal-navbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.scloud-cal-navbtn:hover {
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.scloud-cal-navbtn .scloud-icon {
+  font-size: 18px;
+}
+
+.scloud-cal-todaybtn {
+  margin-left: 4px;
+  padding: 3px 10px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.scloud-cal-todaybtn:hover {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+/* 月历网格：34px 圆形日期格，垂直居中吸收卡片拉伸后的多余空间 */
+.scloud-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  justify-items: center;
+  gap: 4px 0;
+  margin-block: auto;
+}
+
+.scloud-cal-week {
+  width: 34px;
+  text-align: center;
+  padding: 2px 0;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-cal-cell {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 12.5px;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  transition: background-color 0.12s, box-shadow 0.12s;
+}
+
+/* 有日程的日期 — 底部小圆点 */
+.scloud-cal-cell.has-event::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--wf-green, #5da838);
+}
+
+.scloud-cal-cell.today.has-event::after {
+  background: var(--md-sys-color-on-primary);
+}
+
+.scloud-cal-cell:hover {
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.scloud-cal-cell.other {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.4;
+}
+
+.scloud-cal-cell.today {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-weight: 600;
+}
+
+.scloud-cal-cell.today:hover {
+  background: var(--md-sys-color-primary);
+  opacity: 0.9;
+}
+
+.scloud-cal-cell.selected {
+  box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary);
+}
+
+/* 日程区：选中日期的日程列表 + 添加输入框 */
+.scloud-cal-events {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  padding-top: 10px;
+}
+
+.scloud-cal-events-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-cal-addrow {
+  display: flex;
+  gap: 6px;
+}
+
+.scloud-cal-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.scloud-cal-input:focus {
+  border-color: var(--md-sys-color-primary);
+}
+
+.scloud-cal-input::placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-cal-addbtn {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.15s;
+}
+
+.scloud-cal-addbtn:hover {
+  opacity: 0.85;
+}
+
+.scloud-cal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 120px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.scloud-cal-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container);
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-cal-itemtext {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+
+.scloud-cal-itemdel {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: color 0.12s, background-color 0.12s;
+}
+
+.scloud-cal-itemdel .scloud-icon {
+  font-size: 12px;
+}
+
+.scloud-cal-itemdel:hover {
+  color: var(--md-sys-color-error);
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+/* ===== 用户面板 ===== */
+.scloud-weather-user-panel {
+  padding: var(--scloud-space-4);
+  gap: var(--scloud-space-4);
+}
+
+.scloud-user-header {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+}
+
+.scloud-user-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.scloud-user-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scloud-user-name {
+  font-size: var(--scloud-text-lg);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-user-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-user-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.scloud-user-quota {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-2);
+}
+
+.scloud-user-quota-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-user-quota-value {
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-user-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-1);
+}
+
+/* ===== 天气 Tab — Hero 大字区（暗色，覆盖在场景上，尺寸按设计图 ×1.25） ===== */
+.scloud-weather-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 2px 16px;
+  color: var(--wf-text, var(--md-sys-color-on-surface));
+  /* 兜底吸收卡片触及上限后的剩余空间（视觉上仍是 Hero 与卡片间的场景留白） */
+  flex: 0.1 0 auto;
+  min-height: 0;
+}
+
+/* 顶行：城市(左) / 编辑+刷新(右) */
+.scloud-wh-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.scloud-wh-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.scloud-wh-city .scloud-icon {
+  font-size: 16px;
+}
+
+.scloud-wh-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.scloud-wh-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--wf-text);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.scloud-wh-iconbtn:hover {
+  background: var(--wf-hover-strong);
+}
+
+.scloud-wh-iconbtn .scloud-icon {
+  font-size: 17px;
+}
+
+.scloud-wh-iconbtn.spinning .scloud-icon {
+  animation: scloud-wh-spin 0.6s ease;
+}
+
+@keyframes scloud-wh-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* 更新时间 — 左对齐，紧贴城市行下方 */
+.scloud-wh-updated {
+  align-self: flex-start;
+  padding-left: 2px;
+  margin-top: 0;
+  font-size: 11px;
+  color: var(--wf-sub);
+}
+
+/* 天气状况 */
+.scloud-wh-cond {
+  margin-top: 14px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+/* 大温度 + 右侧天气图标 */
+.scloud-wh-temprow {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.scloud-wh-bigtemp {
+  font-size: 60px;
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scloud-wh-bigicon {
+  font-size: 42px;
+  opacity: 0.95;
+}
+
+/* 体感 / 最高最低 — 白色小字两行 */
+.scloud-wh-sub {
+  font-size: 13px;
+  color: var(--wf-text-2);
+}
+
+.scloud-wh-feels {
+  margin-top: 12px;
+}
+
+.scloud-wh-hl {
+  margin-top: 4px;
+}
+
+/* ===== 天气 Tab — 深色预报卡片（每日 / 逐小时），近黑 #14161a ===== */
+.scloud-wf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--scloud-radius-lg);
+  background: var(--wf-card, rgba(20, 22, 26, 0.92));
+  color: var(--wf-text, var(--md-sys-color-on-surface));
+  flex-shrink: 0;
+}
+
+/* 每日预报卡片：弹性伸展（上限=面板高度 42%），柱体随高度拉伸 */
+.scloud-wf-card.grow {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 42%;
+}
+
+.scloud-wf-card.grow .scloud-wf-views {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scloud-wf-card.grow .scloud-wf-view.active {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scloud-wf-card.grow .scloud-wf-days {
+  flex: 1;
+  min-height: 0;
+}
+
+.scloud-wf-card.grow .scloud-wf-day {
+  height: auto;
+  min-height: 0;
+}
+
+/* 逐小时预报卡片：小比例伸展（上限 38%），内容垂直居中 */
+.scloud-weather-scroll .scloud-wf-card:not(.grow) {
+  flex: 0.5 1 auto;
+  min-height: 0;
+  max-height: 38%;
+  justify-content: center;
+}
+
+.scloud-wf-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.scloud-wf-head > .scloud-icon {
+  font-size: 15px;
+  color: var(--wf-sub);
+}
+
+.scloud-wf-title {
+  flex: 1;
+}
+
+.scloud-wf-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--wf-sub);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.scloud-wf-more:hover {
+  background: var(--wf-hover-strong);
+}
+
+.scloud-wf-more .scloud-icon {
+  font-size: 18px;
+}
+
+/* 分段 chips：天气情况 / 空气质量 / 风况（高 ≈25px，字号 11px） */
+.scloud-wf-segs {
+  display: flex;
+  gap: 6px;
+}
+
+.scloud-wf-seg {
+  padding: 4px 12px;
+  border: 1px solid var(--wf-line);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--wf-sub);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.scloud-wf-seg:hover {
+  background: var(--wf-hover);
+}
+
+.scloud-wf-seg.active {
+  background: var(--wf-hover-strong);
+  border-color: color-mix(in srgb, var(--wf-text) 45%, transparent);
+  color: var(--wf-text);
+}
+
+.scloud-wf-views {
+  position: relative;
+}
+
+.scloud-wf-view {
+  display: none;
+}
+
+.scloud-wf-view.active {
+  display: block;
+}
+
+/* 每日预报 — 5/6 列横排，列内：日期 → 图标 → 双柱+三角 */
+.scloud-wf-days {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.scloud-wf-day {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: 176px;
+  padding: 2px;
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.scloud-wf-day:hover {
+  background: var(--wf-hover);
+}
+
+.scloud-wd-labels {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.scloud-wd-dayname {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.scloud-wd-date {
+  font-size: 10px;
+  color: var(--wf-sub);
+}
+
+.scloud-wd-icon {
+  font-size: 17px;
+}
+
+/* 图表列：撑满每日列剩余高度；双柱各占一半（值-柱-值-柱-三角） */
+.scloud-wd-chart {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.scloud-wd-val {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.scloud-wd-track {
+  flex: 1;
+  min-height: 14px;
+  width: 6px;
+  border-radius: 9999px;
+  background: var(--wf-track);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.scloud-wd-fill {
+  width: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #a8e26b, #6dbb3c);
+  transition: height 0.3s ease;
+}
+
+.scloud-wd-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 18px;
+}
+
+.scloud-wd-foot .scloud-icon {
+  font-size: 14px;
+  color: var(--wf-green);
+}
+
+.scloud-wd-foot .scloud-wd-tri {
+  font-size: 16px;
+}
+
+.scloud-wd-sub {
+  font-size: 10px;
+  color: var(--wf-sub);
+  white-space: nowrap;
+}
+
+/* 每日列底部的风向三角（绿色圆角三角） */
+.scloud-wd-tri {
+  font-size: 16px;
+  color: var(--wf-green);
+  line-height: 1;
+}
+
+/* 逐小时预报 — 横向滚动（右缘渐隐提示还有更多数据） */
+.scloud-wh-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+}
+
+.scloud-wh-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.scloud-wh-inner {
+  position: relative;
+  display: flex;
+  width: max-content;
+}
+
+/* 逐小时列：宽 55px 高 112px（6 列恰好铺满卡片内容区），曲线带占下部 */
+.scloud-wh-col {
+  width: 55px;
+  height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.scloud-wh-time {
+  font-size: 11px;
+  color: var(--wf-sub);
+  height: 14px;
+  white-space: nowrap;
+}
+
+.scloud-wh-icon {
+  font-size: 17px;
+  height: 22px;
+}
+
+.scloud-wh-band {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+/* 温度曲线 SVG — 覆盖整列（top:0，高与列一致），点位由 TS 按 48/92 带计算 */
+.scloud-wh-curve {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.scloud-wh-curve text {
+  fill: var(--wf-text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* 新闻列表 — 使用 md-list-item */
+.scloud-weather-news {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--scloud-space-2) var(--scloud-space-3);
+  min-height: 0;
+}
+
+.scloud-weather-news-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--scloud-space-2);
+  padding: 0 var(--scloud-space-1) var(--scloud-space-2);
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-weather-news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scloud-weather-news-list md-list-item {
+  margin-bottom: 2px;
+}

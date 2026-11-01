@@ -1,0 +1,87 @@
+/* ============================================================
+ * 文件选中态兼容 & 右键菜单 & 响应式适配
+ * ============================================================ */
+
+/* 选中数量徽章 */
+.file-selection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  border-radius: var(--scloud-radius-md);
+  font-size: var(--scloud-text-xs);
+  font-weight: 500;
+}
+
+/* 键盘聚焦态 */
+.explorer-list-row:focus-visible,
+.explorer-grid-item:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+/* ============================================================
+ * 响应式适配
+ * ============================================================ */
+
+@media (max-width: 768px) {
+  /* 右键菜单在小屏上缩小尺寸 */
+  .ctx-menu {
+    min-width: 160px;
+    max-width: 280px;
+  }
+
+  .props-dialog {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 48px);
+  }
+
+  /* 权限表格：窄屏收窄主体列，给权限标签留出换行空间 */
+  .perm-table {
+    --perm-cols: minmax(0, 148px) minmax(0, 1fr) 26px;
+  }
+
+  .props-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .props-header-name-row md-outlined-text-field {
+    width: 100% !important;
+  }
+
+  .props-prop-row {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .props-prop-key {
+    min-width: auto;
+  }
+
+  .props-prop-value {
+    text-align: left;
+  }
+
+  /* 小屏隐藏快捷键显示 */
+  .ctx-menu-shortcut {
+    display: none;
+  }
+}
+
+/* ============================================================
+ * 文件管理器根容器
+ * ============================================================ */
+
+
+.explorer-root {
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+  background: var(--md-sys-color-surface);
+  container-type: inline-size;
+  container-name: explorerroot;
+}

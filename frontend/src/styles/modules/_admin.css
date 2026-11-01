@@ -1,0 +1,2008 @@
+/* ============================================================
+ * 管理后台 — 布局与组件
+ *
+ * 【改这份文件前请先读完这段】它是"样式乱"不再复发的唯一保障。
+ *
+ * 1) 间距只有一个来源：父容器的 flex / grid `gap`。
+ *    子元素不写 margin-top / margin-bottom —— 文件末尾统一清零。
+ *    上一版一半靠元素的 margin-bottom、一半靠容器的 gap，是"间距乱七八糟"
+ *    的直接原因：同一个间距在两处各写一次，改一处另一处就错位。
+ *
+ * 2) 尺寸只取刻度：间距 --scloud-space-1..6、字号 --scloud-text-*、
+ *    圆角 --scloud-radius-*、图标 --scloud-icon-*。
+ *    禁止再出现 10px / 7px / 6px / 5px / 3px / 2px / 1px 这类绕开刻度的裸值
+ *    （上一版有 12 处，是"大小不一"的直接原因）。
+ *
+ * 3) 一种语义只有一个 class：
+ *    区块 .admin-section、列表行 .admin-row、字段 .admin-field、
+ *    开关 .admin-switch、键值行 .admin-kv、进度条 .admin-progress、
+ *    标签 .admin-chip、状态点 .admin-dot、对话框 .admin-dialog。
+ *    差异一律用修饰符（--xxx）表达；不再为同类东西新建平行 class
+ *    （上一版列表载体有 4 种、分区标题 3 种、开关标签 4 种、进度条 4 种）。
+ * ============================================================ */
+
+/* ============================================================
+ * 零、设计刻度 —— 定义在 :root 而非 .admin-content
+ *
+ * 原因：md-dialog 由 ui.ts / 各管理页 append 到 document.body，
+ * 不在 .admin-content 子树内。刻度变量若只定义在 .admin-content 上，
+ * 对话框里引用它们会取不到值 —— var() 解析失败按 invalid at
+ * computed-value time 处理，属性静默回退到初始值，且不报错。
+ * 表面配色（card-bg 等）依赖主题，仍留在 .admin-content。
+ * ============================================================ */
+:root {
+  --admin-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* 间距刻度 —— 全文唯一来源。新增间距请复用这五个，不要再起名字 */
+  --admin-gap-inline: var(--scloud-space-2); /* 8  行内元素之间（图标 + 文字） */
+  --admin-gap-row: var(--scloud-space-2); /* 8  列表行之间 */
+  --admin-gap-block: var(--scloud-space-3); /* 12 同一区块内子块之间 */
+  --admin-gap-page: var(--scloud-space-3); /* 12 区块之间 / 页面顶层 */
+  --admin-pad-card: var(--scloud-space-3); /* 12 区块内边距 */
+  --admin-pad-row: var(--scloud-space-3); /* 12 列表行内边距 */
+
+  /* 组件尺寸 —— 需要跨页等大的元素集中在这里，避免各页各写一个值 */
+  --admin-icon-box: 36px; /* 区块标题 / 统计卡片图标框边长 */
+  --admin-control-h: 36px; /* 按钮 / 输入框 / 下拉框 / 开关行统一高度 */
+  --admin-line-control: 20px; /* 输入框内文字行高（决定控件高度） */
+  --admin-line-label: 16px; /* 输入框浮动标签行高 */
+  --admin-chip-h: 24px; /* 标签高度 */
+  --admin-bar-h: 6px; /* 进度条高度 */
+}
+
+/* ============================================================
+ * 一、外壳：页面 / 双列布局 / 左侧导航
+ * ============================================================ */
+
+.page-admin {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* 外壳内边距与卡片内边距同值（16px），保证四周留白与所有间隙等距 */
+  padding: var(--admin-pad-card);
+}
+
+/* createPage 返回的 content 容器也需要参与 flex 纵向布局 */
+.page-admin > :last-child {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-layout {
+  display: flex;
+  /* 导航列与内容区之间的间隙：与卡片内边距 / 区块间隙同值，全文只有一个间距 */
+  gap: var(--admin-gap-page);
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
+}
+
+.admin-nav-column {
+  width: 210px;
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-nav {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--md-sys-color-surface-container-low);
+  border-radius: var(--scloud-radius-xl);
+  padding: var(--scloud-space-2);
+  overflow: hidden;
+}
+
+.admin-nav-header {
+  padding: 0 var(--scloud-space-1) var(--scloud-space-2);
+  flex-shrink: 0;
+}
+
+.admin-nav-title {
+  font-size: var(--scloud-text-lg);
+  font-weight: 700;
+  margin: 0;
+  color: var(--md-sys-color-on-surface);
+}
+
+.admin-nav-subtitle {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  margin: var(--scloud-space-1) 0 0;
+}
+
+.admin-nav-group-label {
+  font-size: var(--scloud-text-xs);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+  padding: var(--scloud-space-2) var(--scloud-space-3) var(--scloud-space-1);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  /* 固定高度：分组标签同样不被压缩 */
+  flex-shrink: 0;
+}
+
+.admin-nav-menu {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-1);
+}
+
+.admin-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  height: 34px;
+  /* 固定高度：作为 flex 列子项不允许被压缩（否则菜单区变矮时高度会变） */
+  flex-shrink: 0;
+  padding: 0 var(--scloud-space-3);
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-base);
+  font-weight: 500;
+  transition: background-color 0.15s var(--admin-ease), color 0.15s var(--admin-ease);
+  user-select: none;
+  border: none;
+  background: transparent;
+  text-align: left;
+  width: 100%;
+  font-family: inherit;
+}
+
+.admin-nav-item:hover {
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+}
+
+.admin-nav-item.active {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.admin-nav-item .scloud-icon {
+  font-size: var(--scloud-icon-lg);
+  flex-shrink: 0;
+}
+
+/* ============================================================
+ * 二、右侧内容根 — 设计变量集中定义
+ * ============================================================ */
+
+.admin-content {
+  /* 表面层级：卡片底色用极淡主色染色，避免纯白刺眼；亮色 4% 即可 */
+  --admin-card-bg: color-mix(in srgb, var(--md-sys-color-primary) 4%, var(--md-sys-color-surface-container-lowest));
+  --admin-inset-bg: var(--md-sys-color-surface-container-low);
+  /* 输入框/下拉框填充：淡主题色（主色浅染），比卡片底色更立得住、又不刺眼 */
+  --admin-field-fill: color-mix(in srgb, var(--md-sys-color-primary) 10%, var(--admin-card-bg));
+  --admin-field-fill-hover: color-mix(in srgb, var(--md-sys-color-primary) 16%, var(--admin-card-bg));
+  --admin-card-border: color-mix(in srgb, var(--md-sys-color-outline-variant) 52%, transparent);
+  --admin-divider: color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+  --admin-hover-border: color-mix(in srgb, var(--md-sys-color-primary) 34%, var(--admin-card-border));
+
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  /* 纵向 flex 容器：让 .admin-page 能撑满内容区高度 —— 页面里的列表容器
+     因此拿到确定的剩余高度，才能“占满剩余高度 + 列表内部滚动” */
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  /* 内边距归零：四周留白全部由 .page-admin 的 padding 提供，
+     避免这里再叠加 4px 导致与导航列、与卡片内边距不对齐 */
+  padding: 0;
+}
+
+:root.dark .admin-content {
+  /* 暗色下主色染色更明显（8%），让卡片从黑底中微微浮起、带有色温 */
+  --admin-card-bg: color-mix(in srgb, var(--md-sys-color-primary) 8%, var(--md-sys-color-surface-container-low));
+  --admin-inset-bg: var(--md-sys-color-surface-container);
+  --admin-card-border: color-mix(in srgb, var(--md-sys-color-outline-variant) 42%, transparent);
+  --admin-divider: color-mix(in srgb, var(--md-sys-color-outline-variant) 32%, transparent);
+  --admin-hover-border: color-mix(in srgb, var(--md-sys-color-primary) 42%, var(--admin-card-border));
+}
+
+/* ============================================================
+ * 三、页面骨架 —— 每个子页面的根都是 .admin-page
+ *
+ * .admin-page 是间距的唯一来源：子块之间一律 var(--admin-gap-page)，子块自身零 margin。
+ * 新增子块时只 append 进来即可，不需要在任何地方调间距。
+ *
+ * 高度：页面撑满内容区（内容更长时页面自身滚动）。列表页因此得到一个确定的
+ * 高度，页内的列表容器（.admin-list）才能 flex:1 吃掉剩余空间并在内部滚动。
+ * ============================================================ */
+
+.admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-gap-page);
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* 滚动视口四角按卡片同款圆角（radius-xl）裁切：内容滚过上下边缘时切出的是
+     圆角而不是直角。卡片自身也是 radius-xl，贴边时与裁切弧线正好重合，不会被啃角。
+     注意：不能再用 border-radius + overflow 做圆角 —— 祖先窗口开启 backdrop-filter
+     （模糊效果）时，Chromium 会把后代的圆角 overflow 退化裁切成直角，在视口四角
+     露出方形「遮罩」。改用 clip-path 的圆角，它在模糊层下不会被方形化。 */
+  clip-path: inset(0 round var(--scloud-radius-xl));
+}
+
+/* 例外：带工具栏的列表页。工具栏贴在视口左上/右上角，顶部弧线若用 radius-xl
+   （16px）会啃掉控件角；改用与控件自身一致的 radius-md —— 弧线与控件圆角正好
+   重合，控件不被啃，滚动内容滚过顶部时也能切出圆角而非直角。
+   （按钮为药丸形，自身弧度更大，同样不会被 md 弧啃到。）
+
+   padding-top：浮动标签片在聚焦/有值时会高出字段顶约 6px（见下方 material 块的
+   label-text-padding-bottom 说明）。工具栏若贴着页面顶（y=0），这部分会被 clip-path
+   的平直上边切掉 —— 留 8px 即完整容纳，同时工具栏尽量上移；向下滚动时标签随内容
+   被裁，属正常的滚动裁切。 */
+.admin-page:has(> .admin-toolbar:first-child) {
+  padding-top: 8px;
+  clip-path: inset(0 round var(--scloud-radius-md) var(--scloud-radius-md) var(--scloud-radius-xl) var(--scloud-radius-xl));
+}
+
+/* 底部弧线必须与列表自身圆角一致，否则会把贴底的行卡角啃掉一小块：
+   行卡式列表（radius-lg）的页面底部也用 radius-lg；表格式列表是 radius-xl，
+   由上一条的默认值覆盖。 */
+.admin-page:has(> .admin-toolbar:first-child):has(> .admin-list:not(.admin-list--table)) {
+  clip-path: inset(0 round var(--scloud-radius-md) var(--scloud-radius-md) var(--scloud-radius-lg) var(--scloud-radius-lg));
+}
+
+/* ============================================================
+ * 四、表面 —— 卡片统一基类
+ *
+ * .admin-section（区块）与 .admin-row（列表行）共用同一套表面变量，
+ * 只有圆角/内边距/排布不同。毛玻璃等其他模式只需挂到这两个类上，
+ * 不必再枚举一堆卡片名。
+ *
+ * 区块卡片不带边框：靠 surface 底色与页面背景的色差分层即可，
+ * 描边在这种大面积卡片上是多余的视觉噪音；列表行保留细边框做行分隔。
+ * ============================================================ */
+
+.admin-section,
+.admin-row {
+  background: var(--admin-card-bg);
+}
+
+/* ---- 区块卡片：可带标题头 ---- */
+.admin-section {
+  border-radius: var(--scloud-radius-xl);
+  padding: var(--admin-pad-card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-gap-block);
+  min-width: 0;
+}
+
+/* 区块头部：图标 + 标题/副标题 */
+.admin-section__head {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-block);
+  min-width: 0;
+}
+
+/* 卡片头右侧操作区（如性能监控页的刷新按钮），贴头右缘 */
+.admin-section__actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--admin-gap-inline);
+}
+
+.admin-section__icon {
+  width: var(--admin-icon-box);
+  height: var(--admin-icon-box);
+  border-radius: var(--scloud-radius-lg);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.admin-section__icon .scloud-icon {
+  font-size: var(--scloud-icon-lg);
+}
+
+/* 图标配色变体 —— 区块头图标与统计卡图标共用同一套语义名，
+   避免"同一个 primary 在两处写两遍"。（与 .admin-chip 的语义色同名） */
+.admin-section__icon--primary,
+.admin-stat__icon--primary {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.admin-section__icon--accent,
+.admin-stat__icon--accent {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.admin-section__icon--neutral,
+.admin-stat__icon--neutral {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.admin-section__icon--danger,
+.admin-stat__icon--danger {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+/* ---- 统计卡片：图标跨两行，数值 + 说明纵向排列 ---- */
+.admin-stat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: var(--admin-gap-block);
+  row-gap: var(--scloud-space-1);
+  align-items: center;
+  border-radius: var(--scloud-radius-xl);
+  padding: var(--admin-pad-card);
+  background: var(--admin-card-bg);
+  /* 无边框：靠底色染色与页面背景色差分层的统计卡 */
+  transition: background-color 0.2s var(--admin-ease);
+}
+
+.admin-stat:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, var(--admin-card-bg));
+}
+
+.admin-stat__icon {
+  grid-row: 1 / -1;
+  width: var(--admin-icon-box);
+  height: var(--admin-icon-box);
+  border-radius: var(--scloud-radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.admin-stat__icon .scloud-icon {
+  font-size: var(--scloud-icon-lg);
+}
+
+.admin-stat__value {
+  grid-column: 2;
+  font-size: var(--scloud-text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.admin-stat__label {
+  grid-column: 2;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  min-width: 0;
+}
+
+.admin-section__titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-1);
+  min-width: 0;
+}
+
+.admin-section__title {
+  font-size: var(--scloud-text-md);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.35;
+}
+
+.admin-section__desc {
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.5;
+}
+
+/* ---- 列表行：一行数据一张卡片 ---- */
+.admin-row {
+  border-radius: var(--scloud-radius-lg);
+  padding: var(--admin-pad-row);
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-row);
+  min-width: 0;
+}
+
+/* 无边框：hover 用底色染色表达，不再描边 */
+.admin-row:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, var(--admin-card-bg));
+}
+
+.admin-section .admin-row:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, var(--admin-inset-bg));
+}
+
+/* 嵌在区块内部的行：用内嵌底色，形成层级 */
+.admin-section .admin-row {
+  background: var(--admin-inset-bg);
+}
+
+/* 行主区：标题 + 次要信息纵向排布，占满剩余宽度 */
+.admin-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-1);
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-row__title {
+  display: flex;
+  align-items: center;
+  /* 允许换行：一行里可能有名称 + 多个标签（如 组名 + 成员数 + 描述），
+     窄窗口下溢出比换行难看得多。数据表行不走这里，见 .admin-row--cols。 */
+  flex-wrap: wrap;
+  gap: var(--admin-gap-inline);
+  font-size: var(--scloud-text-md);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  min-width: 0;
+}
+
+.admin-row__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  flex-shrink: 0;
+}
+
+/* ============================================================
+ * 五、容器：列表 / 网格 / 工具栏 / 搜索栏
+ * ============================================================ */
+
+.admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-gap-row);
+  min-width: 0;
+}
+
+/* 自适应网格：列宽下限由 --admin-grid-min 控制（默认 190px） */
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--admin-grid-min, 190px), 1fr));
+  /* 卡片网格的横纵间隙与区块间隙同值（16px），不再用更小的 8px */
+  gap: var(--admin-gap-page);
+  min-width: 0;
+}
+
+/* 定列网格：--admin-grid-cols 控制列数（默认 2） */
+.admin-grid--fixed {
+  grid-template-columns: repeat(var(--admin-grid-cols, 2), minmax(0, 1fr));
+  gap: var(--admin-gap-page);
+}
+
+/* 占满整行的网格项 */
+.admin-grid__full {
+  grid-column: 1 / -1;
+}
+
+/* 工具栏 —— 页面级与卡内同一实现，间距由父容器 gap 提供。
+ * 行间距 12px：浮动标签片高出控件上缘约 6px，行距再小两行就会贴上。 */
+.admin-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-block) var(--admin-gap-inline);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* 工具栏内的搜索/输入控件占满剩余宽度 */
+.admin-toolbar > .admin-input,
+.admin-toolbar > .admin-toolbar__grow {
+  flex: 1;
+  min-width: 140px;
+}
+
+@media (max-width: 640px) {
+  .admin-toolbar {
+    flex-wrap: wrap;
+  }
+}
+
+/* 工具栏右端的「列表元信息」（总数 / 分页）：与筛选条件同一行时贴右端；
+   整行放不下则换到下一行，靠 margin-left:auto 在新行里同样贴右端。 */
+.admin-toolbar__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-inline);
+  margin-left: auto;
+}
+
+/* .admin-pagination 独立成行时自带 4px 上内边距（用来和列表拉开距离）；
+   进工具栏后对齐交给 align-items:center，故归零，避免与总数文本错行。 */
+.admin-toolbar__meta > .admin-pagination {
+  padding-top: 0;
+}
+
+/* ============================================================
+ * 五之二、数据表 —— 列对齐的密集列表（用户 / 安全日志）
+ *
+ * 这两页此前的行是"标题 + 一串拼接的次要文本"：同一字段在不同行里落在不同
+ * 水平位置，无法纵向比较；而最需要被扫到的数字（配额用量、时间、来源 IP）
+ * 被埋进散文里，等于有数据但没有信息。
+ *
+ * 三个取舍：
+ *  1. 单一表面 + 行间细线，取代"一行一张卡片 + 8px 间隙"——N 行省掉 N 个边框
+ *     与 N-1 个 8px 间隙，同时去掉逐行边框的视觉噪声；
+ *  2. 列模板抽成一个类，列头与数据行共用，避免两边各写一份后漂移错位；
+ *  3. 强制单行 + 省略号。数据行一旦换行就不再成"列"，对齐的意义随之消失。
+ *
+ * 位置说明：必须排在 .admin-list / .admin-row / .admin-section .admin-row 之后
+ * —— 这几条与本节选择器特异性相同，胜负完全由源码顺序决定。
+ * ============================================================ */
+
+/* ---- 表格式列表容器 ---- */
+.admin-list--table {
+  gap: 0;
+  background: var(--admin-card-bg);
+  /* 用 clip-path 而非 border-radius 做圆角：祖先窗口开启模糊（backdrop-filter）时，
+     border-radius + overflow 会被退化成直角、露出方形遮罩。clip-path 圆角在模糊层下稳定，
+     且与 .admin-page > .admin-list 的 overflow-y:auto 同用不会双重圆角（同形状幂等）。 */
+  clip-path: inset(0 round var(--scloud-radius-xl));
+  overflow: hidden;
+}
+
+.admin-list--table > .admin-row {
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+
+/* hover 用整行底色表达（边框已由容器统一，改边框已无意义） */
+.admin-list--table > .admin-row:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+}
+
+/* ---- 页面主列表：固定占满剩余高度 + 列表内部滚动 ----
+ * 列表页（用户 / 分享 / 安全日志 / 用户组 / 存储）的列表是 .admin-page 的直接
+ * 子块：让它吃掉工具栏与分页之间的全部剩余高度，行数超出时在容器内部滚动。
+ * 这样工具栏与分页不会跟着滚走，整页也不再被列表顶长。
+ * （嵌套在卡片里的列表不受影响，它们的高度仍由卡片内容决定。） */
+.admin-page > .admin-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 行卡式列表（存储 / 用户组）内部滚动时，四角按行卡同款圆角（radius-lg）裁切，
+   行卡贴边时与弧线重合不被啃角；表格式列表已自带 radius-xl，无需重复。 */
+.admin-page > .admin-list:not(.admin-list--table) {
+  clip-path: inset(0 round var(--scloud-radius-lg));
+}
+
+/* ---- 底部渐隐提示：内容未滚到底时，容器底部 36px 渐隐示意下方还有内容 ----
+ * 全局隐藏了滚动条（_base.css），未到底时没有任何视觉线索。
+ * has-more-below 由 admin-common.ts 的 attachBottomFadeHint() 挂/摘（滚动、
+ * 行增删、窗口缩放时重判）；mask 相对边框盒定位、不随内容滚动，正好在
+ * 可视底部形成固定渐隐带。mask 与 clip-path 是独立属性，可与上方圆角叠加。
+ * 用 alpha 渐隐露出页面底色而非实色遮罩，明暗主题自动适配。 */
+.admin-list.has-more-below {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+}
+
+/* ---- 列模板（列头与数据行必须挂同一个类，否则列错位） ---- */
+
+/* 用户：用户 | 邮箱 | 角色 | 状态 | 配额 | 最近登录 | 操作
+   角色/状态列宽按最宽标签定："普通用户" 4 字 + 内边距 ≈ 68px、"已禁用" ≈ 55px，
+   留出余量到 80 / 76，避免标签被单元格的省略号截成"普通用…"。 */
+/* 配额列下限取 112px：低于 150px 时该列会从"条形 + 完整用量"自动切成
+   "环形 + 百分比"（见 .admin-quota 的容器查询），112px 足够放下环形 + 百分比。
+   下限若给到 150px 以上，环形形态就永远不会触发。 */
+.admin-cols--user {
+  grid-template-columns:
+    minmax(0, 1.5fr) minmax(0, 1.2fr) 80px 76px minmax(112px, 1.1fr) 104px auto;
+}
+
+/* 安全日志：状态 | 时间 | 用户 | 动作 | 结果 | 资源 | 详情 | 来源 IP */
+.admin-cols--log {
+  grid-template-columns:
+    10px 132px minmax(0, 0.9fr) 84px 68px minmax(0, 1.4fr) minmax(0, 1.2fr) 118px;
+}
+
+/* 分享管理：选择框 | 状态点 | 分享对象 | 备注 | 分享人 | 状态(含到期) | 创建/下载 | 操作
+   状态列放宽到 118px 以容纳第二行的有效期日期；用量信息并入"创建/下载"列，
+   不再新增独立列 —— 管理窗口内容区有限，列数继续膨胀会把每列压到只剩省略号。 */
+.admin-cols--share {
+  grid-template-columns:
+    28px 10px minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 0.8fr) 118px 128px auto;
+}
+
+/* 行内选择框（分享管理批量操作）：尺寸固定、垂直居中 */
+.admin-row-check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* 全站回收站：名称/路径 | 属主 | 大小 | 删除时间 | 到期时间 | 操作 */
+.admin-cols--recycle {
+  grid-template-columns:
+    minmax(0, 1.6fr) minmax(0, 0.8fr) 88px 132px 132px auto;
+}
+
+/* ---- 列头 ---- */
+.admin-colhead {
+  display: grid;
+  align-items: center;
+  gap: 0 var(--admin-gap-block);
+  padding: var(--scloud-space-2) var(--admin-pad-row);
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  user-select: none;
+}
+
+/* 列表在内部滚动时，列头吸附在容器顶部：滚动数据行不会把表头带走。
+   必须有实底色，否则数据行会从表头下面透出来。 */
+.admin-list--table > .admin-colhead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  /* 无边框：用极淡底色把表头与数据区分开 */
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 5%, var(--admin-card-bg));
+}
+
+/* ---- 数据行 ---- */
+.admin-row--cols {
+  display: grid;
+  align-items: center;
+  gap: 0 var(--admin-gap-block);
+  /* 纵向内边距比卡片行小：单行数据不需要 12px 上下留白 */
+  padding: var(--scloud-space-2) var(--admin-pad-row);
+}
+
+/* ---- 单元格 ---- */
+.admin-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+}
+
+.admin-cell--muted {
+  font-size: var(--scloud-text-xs);
+  font-weight: 400;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 数字列右对齐 + 等宽数字：位数对齐后纵向比较才成立 */
+.admin-cell--num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 操作列贴右 */
+.admin-cell--end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--scloud-space-1);
+}
+
+/* 一格内放"主体 + 弱化后缀"（如 昵称 + @用户名） */
+.admin-cell__main {
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+.admin-cell__sub {
+  margin-left: var(--scloud-space-1);
+  font-weight: 400;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ---- 配额单元：条形 / 环形 + 用量文本（同处一行，不抬高行高） ----
+ *
+ * 宽度够 → 条形 + 完整用量（"1.2 GB / 10 GB"）
+ * 宽度不够 → 环形 + 紧凑值（"42%"）
+ *
+ * 为什么需要切换：条形必须与一段文本并排，而那段文本约 92px 且不能压缩。
+ * 列一窄，条形就被压到几十像素 —— 比例读不出来，文本还会溢出被单元格硬裁。
+ * 环形 + 百分比只需约 52px，在同样宽度下反而完整可读。
+ *
+ * 用容器查询而非视口媒体查询：列宽由表格栅格分配决定，与视口宽度不是一回事
+ * （同一视口下，表头列多的表格会把配额列压得更窄）。
+ */
+.admin-quota {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-inline);
+  min-width: 0;
+}
+
+/* 刻意不给 .admin-progress 设 min-width：条形该让位时就让位给环形，
+   设了下限反而会把文本顶出单元格（单元格是 overflow:hidden，会硬裁而非省略）。 */
+.admin-quota > .admin-progress {
+  flex: 1;
+}
+
+/* 不限配额：没有分母，条形与环形都表达不了"占用率"，只显示用量 */
+.admin-quota--unlimited > .admin-progress {
+  display: none;
+}
+
+.admin-quota__ring {
+  display: none;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  /* 轨道比条形用的更实一些：环只有 3px 粗，沿用条形那套 36% 透明度的
+     轨道在多数底色上几乎看不见，"未占用"的部分会糊成一片。
+     --admin-quota-pct 由 JS 以内联样式给出（0-100）。 */
+  background: conic-gradient(
+    var(--admin-tone-color) calc(var(--admin-quota-pct, 0) * 1%),
+    color-mix(in srgb, var(--md-sys-color-outline-variant) 62%, transparent) 0
+  );
+  /* 中心挖空成环。radial-gradient 用 farthest-side 时渐变半径等于半径，
+     故 (100% - 3px) 处正好留出 3px 宽的环。 */
+  -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - 3px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, #0000 calc(100% - 3px), #000 calc(100% - 3px));
+}
+
+.admin-quota__full,
+.admin-quota__compact {
+  flex-shrink: 0;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 紧凑值默认隐藏，仅在窄宽度下顶替完整用量 */
+.admin-quota__compact {
+  display: none;
+}
+
+@container (max-width: 150px) {
+  .admin-quota > .admin-progress,
+  .admin-quota__full {
+    display: none;
+  }
+
+  /* 不限配额时没有占用率可表达，不显示环形 */
+  .admin-quota:not(.admin-quota--unlimited) .admin-quota__ring {
+    display: block;
+  }
+
+  .admin-quota__compact {
+    display: inline;
+  }
+}
+
+/* ============================================================
+ * 六、文本基元 —— 页面内所有文字都从这五个里挑
+ * ============================================================ */
+
+/* 区块内的次级标题（如"运行配置"、"子项列表"） */
+.admin-text-title {
+  font-size: var(--scloud-text-base);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+/* 表单标签、键值行的键 */
+.admin-text-label {
+  font-size: var(--scloud-text-sm);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 次要信息（行内第二行、配置摘要、时间戳） */
+.admin-text-meta {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* 说明块 —— 带左侧强调线 */
+.admin-text-note {
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.6;
+  padding: var(--scloud-space-2) var(--admin-gap-block);
+  border-left: 2px solid var(--admin-divider);
+}
+
+/* 等宽文本（技术标识、配置片段） */
+.admin-text-code {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ============================================================
+ * 七、字段与开关
+ * ============================================================ */
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-2);
+  min-width: 0;
+}
+
+.admin-field__label {
+  font-size: var(--scloud-text-sm);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 字段内的输入控件一律占满整列 —— 新增页面无需再写 width:100% */
+.admin-field > .admin-input,
+.admin-field > .admin-select,
+.admin-field > textarea,
+.admin-field > .admin-field__control {
+  width: 100%;
+}
+
+.admin-field__hint {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.75;
+  line-height: 1.5;
+}
+
+/* 开关行 —— 页面内与对话框内同一实现 */
+.admin-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-inline);
+  min-height: var(--admin-control-h);
+  min-width: 0;
+}
+
+/* 自绘开关：track 胶囊 + thumb 圆点，选中态由 input:checked 驱动 */
+.admin-switch__track {
+  flex-shrink: 0;
+  cursor: pointer;
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 24px;
+}
+.admin-switch__input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+.admin-switch__thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--scloud-radius-full);
+  background: var(--md-sys-color-surface-container-highest);
+  border: 1px solid var(--md-sys-color-outline);
+  transition: background-color 0.15s var(--admin-ease), border-color 0.15s var(--admin-ease);
+}
+.admin-switch__thumb::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--md-sys-color-outline);
+  transition: transform 0.15s var(--admin-ease), background-color 0.15s var(--admin-ease);
+}
+.admin-switch__input:checked + .admin-switch__thumb {
+  background: var(--md-sys-color-primary);
+  border-color: var(--md-sys-color-primary);
+}
+.admin-switch__input:checked + .admin-switch__thumb::after {
+  transform: translateX(18px);
+  background: var(--md-sys-color-on-primary);
+}
+.admin-switch__input:focus-visible + .admin-switch__thumb {
+  box-shadow: 0 0 0 2px var(--md-sys-color-primary);
+}
+.admin-switch__input:disabled + .admin-switch__thumb {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.admin-switch__label {
+  font-size: var(--scloud-text-base);
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  min-width: 0;
+}
+
+/* 开关右侧的补充说明 */
+.admin-switch__hint {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.75;
+}
+
+/* ============================================================
+ * 八、数据展示：键值行 / 进度条 / 标签 / 状态点
+ * ============================================================ */
+
+/* 键值行 —— 左标签右数值，行间细线 */
+.admin-kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--admin-gap-block);
+  padding: var(--scloud-space-2) 0;
+  border-bottom: 1px solid var(--admin-divider);
+}
+
+.admin-kv:last-child {
+  border-bottom: none;
+}
+
+.admin-kv__label {
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.admin-kv__value {
+  font-size: var(--scloud-text-base);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* 多行只读信息块 —— 每行一条键值 */
+.admin-kv-block {
+  font-size: var(--scloud-text-base);
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.7;
+}
+
+.admin-kv-block > div {
+  padding: var(--scloud-space-1) 0;
+  border-bottom: 1px dashed var(--admin-divider);
+}
+
+.admin-kv-block > div:last-child {
+  border-bottom: none;
+}
+
+/* ------------------------------------------------------------
+ * 色调 —— 数值指示器(条形 / 环形)共用的一对颜色
+ *
+ * 抽成独立修饰符而非 `admin-progress--x .admin-progress__fill`:配额列在
+ * 窄宽度下会从条形换成环形(见 .admin-quota),两者必须共用同一套配色,
+ * 否则同一个占用率在两处会显示成两种颜色。
+ * 变量可继承,所以修饰符挂在外层容器上也能驱动内部的条形。
+ * ------------------------------------------------------------ */
+.admin-tone--primary {
+  --admin-tone-color: var(--md-sys-color-primary);
+}
+
+.admin-tone--accent {
+  --admin-tone-color: var(--md-sys-color-tertiary);
+}
+
+.admin-tone--danger {
+  --admin-tone-color: var(--md-sys-color-error);
+}
+
+/* 进度条 —— 唯一实现，色调用 .admin-tone--*，只有"短条"是条形独有修饰符 */
+.admin-progress {
+  --admin-tone-color: var(--md-sys-color-primary);
+  --admin-tone-track: color-mix(in srgb, var(--md-sys-color-outline-variant) 36%, transparent);
+  height: var(--admin-bar-h);
+  background: var(--admin-tone-track);
+  border-radius: var(--scloud-radius-full);
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-progress__fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.45s var(--admin-ease);
+  background: var(--admin-tone-color);
+}
+
+/* 固定宽度的进度条（排行榜场景，避免长条抢视觉） */
+.admin-progress--short {
+  flex: 0 0 120px;
+}
+
+/* 标签 —— 语义色修饰符与 .admin-section__icon 保持一致 */
+.admin-chip {
+  display: inline-flex;
+  align-items: center;
+  height: var(--admin-chip-h);
+  padding: 0 var(--scloud-space-2);
+  border-radius: var(--scloud-radius-sm);
+  background: var(--md-sys-color-surface-container-high);
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.admin-chip--primary {
+  --md-assist-chip-label-text-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-primary);
+}
+
+.admin-chip--accent {
+  --md-assist-chip-label-text-color: var(--md-sys-color-tertiary);
+  color: var(--md-sys-color-tertiary);
+}
+
+.admin-chip--danger {
+  --md-assist-chip-label-text-color: var(--md-sys-color-error);
+  color: var(--md-sys-color-error);
+}
+
+/* 紧贴文字的小图标（行标题、对话框标题内） */
+.admin-icon-inline {
+  font-size: var(--scloud-icon-md);
+  color: var(--md-sys-color-primary);
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+/* 团队空间图标选择器：预设宫格 + 选中描边。
+   与主题面板的色板宫格同一交互范式（role=radio + .active），但样式收在这里，
+   不复用 .scloud-theme-color-* —— 否则改面板样式会顺带改到后台对话框。 */
+.admin-icon-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-2);
+  margin-top: var(--scloud-space-3);
+}
+
+.admin-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: var(--scloud-space-2);
+}
+
+.admin-icon-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-md);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.admin-icon-option:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.admin-icon-option.active {
+  border-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-primary);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+}
+
+.admin-icon-option .scloud-icon {
+  font-size: var(--scloud-icon-lg);
+}
+
+/* 状态点。
+   必须自带 display：它此前只在 flex 行里当子元素，靠 flex 子项被块化才拿得到
+   宽高；放进普通块级容器（数据单元格）后会退回 inline，width/height 直接失效、
+   圆点不可见 —— 且不报错。写成 inline-block 后两种父容器都成立。 */
+.admin-dot {
+  display: inline-block;
+  vertical-align: middle;
+  width: var(--scloud-space-2);
+  height: var(--scloud-space-2);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.admin-dot--success {
+  background: var(--scloud-color-success);
+}
+
+.admin-dot--neutral {
+  background: var(--md-sys-color-outline);
+}
+
+.admin-dot--danger {
+  background: var(--md-sys-color-error);
+}
+
+/* ============================================================
+ * 九、图表（概览页）
+ * ============================================================ */
+
+.admin-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--admin-gap-block);
+  height: 136px;
+}
+
+.admin-chart__col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-chart__track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 80px;
+  width: 100%;
+}
+
+.admin-chart__bar {
+  width: 44%;
+  max-width: 28px;
+  min-height: var(--scloud-space-1);
+  border-radius: var(--scloud-radius-sm) var(--scloud-radius-sm) 2px 2px;
+  background: var(--md-sys-color-primary);
+  transition: height 0.45s var(--admin-ease), filter 0.15s var(--admin-ease);
+}
+
+.admin-chart__col:hover .admin-chart__bar {
+  filter: brightness(1.12);
+}
+
+.admin-chart__label {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+}
+
+/* 排行/分布行的序号徽标 */
+.admin-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--scloud-space-5);
+  height: var(--scloud-space-5);
+  border-radius: 50%;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-xs);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.admin-badge--top {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+/* 排行/分布行 — 名称弹性、数值固定宽度右对齐 */
+.admin-rank {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-inline);
+  min-width: 0;
+}
+
+.admin-rank__name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--scloud-text-base);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 数值列：统一宽度，跨行对齐 */
+.admin-rank__value {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.admin-rank__value--w1 {
+  min-width: 60px;
+}
+
+.admin-rank__value--w2 {
+  min-width: 80px;
+}
+
+/* 分布行的名称列固定宽度，让进度条起点对齐 */
+.admin-rank__key {
+  font-size: var(--scloud-text-base);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  min-width: 60px;
+  flex-shrink: 0;
+}
+
+/* ============================================================
+ * 十、对话框 —— 三处（用户组/存储/认证提供商）+ 共享弹窗同一契约
+ *
+ * 契约：宽度用 --scloud-dialog-max-width，内容用 .admin-dialog__body，
+ * 需要滚动时加 --scroll，底部按钮行用 .admin-dialog__foot。
+ * 不再各页自己写 maxHeight / overflowY / maxWidth 内联样式。
+ * ============================================================ */
+
+/* ---- 自绘对话框：遮罩 → 面板 → [标题] + 内容 + 按钮行 ---- */
+.admin-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: var(--scloud-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--scloud-space-4);
+}
+.admin-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(var(--scloud-dialog-max-width), 100%);
+  max-height: 100%;
+  background: var(--md-sys-color-surface-container-high);
+  border-radius: var(--scloud-radius-xl);
+  box-shadow: var(--scloud-shadow-dialog);
+  overflow: hidden;
+}
+.admin-dialog__head {
+  padding: var(--scloud-space-4) var(--scloud-space-4) var(--scloud-space-3);
+  font-size: var(--scloud-text-lg);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+/* 标题内图标 + 文字的排布（auth-providers 用 HTMLElement 标题） */
+.admin-dialog__head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--admin-gap-inline);
+}
+.admin-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-gap-block);
+  min-width: 0;
+  padding: var(--scloud-space-4) var(--scloud-space-4);
+  overflow-y: auto;
+}
+.admin-dialog__body--scroll {
+  max-height: 56vh;
+}
+.admin-dialog__text {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-base);
+  line-height: 1.6;
+}
+.admin-dialog__foot {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--admin-gap-inline);
+  padding: var(--scloud-space-4) var(--scloud-space-4) var(--scloud-space-4);
+}
+
+/* 弹窗里的次要按钮（文字按钮）使用药丸形圆角，保留文字标签 */
+.admin-dialog__foot .admin-btn--text {
+  border-radius: var(--scloud-radius-full);
+}
+
+/* 配置文本域（存储后端 JSON 等） */
+.admin-dialog__textarea {
+  width: 100%;
+  min-height: 108px;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: var(--scloud-text-sm);
+  line-height: 1.65;
+  padding: var(--admin-gap-block);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.15s var(--admin-ease);
+}
+
+.admin-dialog__textarea:focus {
+  border-color: var(--md-sys-color-primary);
+}
+
+.admin-dialog__textarea::placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.6;
+}
+
+/* ============================================================
+ * 十一、外观设置内嵌的控件
+ * ============================================================ */
+
+.admin-color {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-block);
+}
+
+.admin-color__picker {
+  width: 42px;
+  height: var(--admin-control-h);
+  padding: 2px;
+  border: 1px solid var(--admin-card-border);
+  border-radius: var(--scloud-radius-md);
+  background: var(--admin-card-bg);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.admin-color__picker::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.admin-color__picker::-webkit-color-swatch {
+  border: none;
+  border-radius: var(--scloud-radius-sm);
+}
+
+.admin-color__picker::-moz-color-swatch {
+  border: none;
+  border-radius: var(--scloud-radius-sm);
+}
+
+.admin-color__text {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: var(--scloud-text-base);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.admin-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-gap-inline);
+}
+
+.admin-swatch {
+  width: var(--scloud-space-8);
+  height: var(--scloud-space-8);
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid var(--admin-card-border);
+  transition: transform 0.15s var(--admin-ease);
+}
+
+.admin-swatch:hover {
+  transform: scale(1.1);
+}
+
+.admin-swatch--active {
+  border-color: var(--admin-card-bg);
+  box-shadow: 0 0 0 2px var(--md-sys-color-primary);
+}
+
+/* 二选一的模式按钮组：等价单选，用 --active 修饰符表达选中 */
+.admin-mode-group {
+  display: flex;
+  gap: var(--admin-gap-inline);
+}
+
+.admin-mode-group > .admin-mode-group__btn {
+  flex: 1;
+}
+
+/* ============================================================
+ * 十二、分页
+ * ============================================================ */
+
+.admin-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--admin-gap-inline);
+  padding-top: var(--scloud-space-1);
+}
+
+.admin-pagination__info {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ============================================================
+ * 十三、空状态与加载态 —— 内容区内留白收敛
+ * ============================================================ */
+
+.admin-content .empty-state {
+  padding: var(--scloud-space-8) var(--admin-pad-card);
+  gap: var(--admin-gap-block);
+}
+
+.admin-content .empty-state p {
+  margin: 0;
+  font-size: var(--scloud-text-base);
+}
+
+/* ============================================================
+ * 十四、自绘控件 —— 按钮 / 输入框 / 下拉框 / 模式组 / 加载
+ *
+ * 管理后台不再用 material-web（md-*）组件，改用普通 HTML + 自绘 CSS：
+ * 尺寸统一由 --admin-control-h（40px）等变量控制，不再靠几十行 --md-* token
+ * 去硬拉，天然和谐。
+ * ============================================================ */
+
+/* ---- 按钮 ---- */
+.admin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--admin-gap-inline);
+  height: var(--admin-control-h);
+  min-width: var(--admin-control-h);
+  padding: 0 var(--admin-gap-block);
+  border: 1px solid transparent;
+  border-radius: var(--scloud-radius-md);
+  font-size: var(--scloud-text-base);
+  font-weight: 500;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s var(--admin-ease), border-color 0.15s var(--admin-ease), color 0.15s var(--admin-ease);
+  user-select: none;
+}
+.admin-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+.admin-btn .scloud-icon {
+  font-size: var(--scloud-icon-md);
+  flex-shrink: 0;
+}
+
+.admin-btn--filled {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+.admin-btn--filled:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.admin-btn--tonal {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+.admin-btn--tonal:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.admin-btn--text {
+  background: transparent;
+  color: var(--md-sys-color-primary);
+}
+.admin-btn--text:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
+}
+
+.admin-btn--outlined {
+  background: transparent;
+  color: var(--md-sys-color-primary);
+  border-color: var(--md-sys-color-outline-variant);
+}
+.admin-btn--outlined:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+}
+
+/* 危险操作按钮 —— 红色文字（兼容旧 .admin-btn-danger 与新 .admin-btn--danger） */
+.admin-btn-danger,
+.admin-btn--danger {
+  color: var(--md-sys-color-error);
+}
+.admin-btn-danger .scloud-icon,
+.admin-btn--danger .scloud-icon {
+  color: var(--md-sys-color-error);
+}
+
+/* ---- 输入框（浮动标签 + 原生缺口） ---- */
+.admin-input {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  cursor: text;
+  --_rad: var(--scloud-radius-md);
+  --_outline: var(--md-sys-color-outline-variant);
+  /* filled 风格：无描边，用底色承载控件 */
+  border-radius: var(--_rad);
+  background: var(--admin-field-fill);
+  transition: background-color 0.15s var(--admin-ease);
+}
+
+/* 无边框（filled）风格：描边与缺口元素整体隐藏，靠底色分层，不画任何边框线 */
+.admin-input__outline,
+.admin-input__top,
+.admin-input__top-left,
+.admin-input__top-right,
+.admin-input__top-gap {
+  display: none;
+}
+
+.admin-input__field {
+  width: 100%;
+  height: var(--admin-control-h);
+  padding: 0 var(--admin-gap-block);
+  border: 0;
+  border-radius: var(--_rad);
+  background: transparent;
+  font-size: var(--scloud-text-base);
+  font-family: inherit;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface);
+  outline: none;
+}
+.admin-input__field:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.admin-input__field::placeholder {
+  color: transparent;
+}
+.admin-input__label {
+  position: absolute;
+  left: var(--admin-gap-block);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--scloud-text-base);
+  color: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
+  max-width: calc(100% - var(--admin-gap-block) * 2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: top 0.15s var(--admin-ease), transform 0.15s var(--admin-ease), font-size 0.15s var(--admin-ease), color 0.15s var(--admin-ease);
+}
+.admin-input.is-float .admin-input__label {
+  /* filled 风格：浮起标签收进控件内部顶端，不再骑在描边缺口上 */
+  top: 2px;
+  transform: none;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-primary);
+}
+.admin-input.is-float .admin-input__field {
+  /* 让出顶部标签位置，文字在剩余空间内居中 */
+  padding-top: 10px;
+}
+.admin-input.is-float:not(:focus-within) .admin-input__label {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 焦点 / 悬停：仅底色加深，不画任何指示线 */
+.admin-input:focus-within,
+.admin-input:hover:not(:focus-within):not(.admin-input--disabled) {
+  background: var(--admin-field-fill-hover);
+}
+.admin-input--disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ---- 下拉框（自绘浮层，边框缺口与 .admin-input 共用） ---- */
+.admin-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  cursor: pointer;
+  --_rad: var(--scloud-radius-md);
+  --_outline: var(--md-sys-color-outline-variant);
+  /* filled 风格：与 .admin-input 同款底色承载 */
+  border-radius: var(--_rad);
+  background: var(--admin-field-fill);
+  transition: background-color 0.15s var(--admin-ease);
+}
+.admin-select__trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-inline);
+  width: 100%;
+  height: var(--admin-control-h);
+  padding: 0 var(--admin-gap-block);
+  border: 0;
+  border-radius: var(--_rad);
+  background: transparent;
+  font-size: var(--scloud-text-base);
+  font-family: inherit;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  text-align: left;
+  outline: none;
+}
+.admin-select__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-select__arrow {
+  font-size: var(--scloud-icon-md);
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+.admin-select__label {
+  position: absolute;
+  left: var(--admin-gap-block);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--scloud-text-base);
+  color: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
+  max-width: calc(100% - var(--admin-gap-block) * 2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: top 0.15s var(--admin-ease), transform 0.15s var(--admin-ease), font-size 0.15s var(--admin-ease), color 0.15s var(--admin-ease);
+}
+.admin-select.is-float .admin-select__label {
+  /* filled 风格：浮起标签收进控件内部顶端 */
+  top: 2px;
+  transform: none;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-primary);
+}
+.admin-select.is-float .admin-select__trigger {
+  /* 让出顶部标签位置 */
+  padding-top: 10px;
+}
+.admin-select.is-float:not(:focus-within) .admin-select__label {
+  color: var(--md-sys-color-on-surface-variant);
+}
+/* 焦点 / 悬停：仅底色加深，不画任何指示线 */
+.admin-select:focus-within,
+.admin-select:hover:not(:focus-within):not(.admin-select--disabled) {
+  background: var(--admin-field-fill-hover);
+}
+.admin-select--disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.admin-select__menu {
+  z-index: 1000;
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-md);
+  box-shadow: var(--scloud-shadow-popover);
+  padding: var(--scloud-space-1);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.admin-select__option {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--scloud-space-3);
+  border: none;
+  border-radius: var(--scloud-radius-sm);
+  background: transparent;
+  font-size: var(--scloud-text-base);
+  font-family: inherit;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+.admin-select__option:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
+}
+.admin-select__option.is-selected {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-weight: 500;
+}
+
+/* ============================================================
+ * 管理后台的筛选/表单输入框是 Material 的 outlined 组件
+ * （md-outlined-text-field / md-outlined-select，自绘日期框也用前者）。
+ *
+ * 两个必须记住的事实（否则会写出「静默无效」的令牌）：
+ *  1. outlined 变体在设计令牌里**没有容器底色** —— 只有 outline / 标签 /
+ *     文字色。`--md-outlined-*-container-color` 这个令牌根本不存在，写了
+ *     不报错也不生效，于是控件只剩透明描边 → 看起来「隐形」。
+ *     所以 filled 观感只能给**宿主元素本身**着色（shadow 内部不画背景，
+ *     宿主底色能透出来）。
+ *  2. md-outlined-select 的令牌名带 `text-field-` 前缀
+ *     （--md-outlined-select-text-field-*），与 text-field 的不带前缀不同；
+ *     写错＝没写，描边就去不掉。
+ *
+ * 下面把描边全部置透明、宿主上色，做成与自绘 .admin-input / .admin-select
+ * 一致的「无边框 + 淡主题色底」风格，且底色明显区别于微染卡片。仅作用于
+ * .admin-content，不影响其它页面的 material 组件。
+ * ============================================================ */
+.admin-content md-outlined-text-field,
+.admin-content md-outlined-select {
+  width: 100%;
+  /* 宿主着色 = filled 底色；outlined 内部不画背景，故能透出 */
+  border-radius: var(--scloud-radius-md);
+  background: var(--admin-field-fill);
+  transition: background-color 0.15s var(--admin-ease);
+  /* 浮动标签「圆角片」：.label.floating 的底色样式注入在内层 field 的 shadow 里
+   * （见 md.ts scheduleFieldLabelChip），由这三个可继承变量驱动；
+   * 其它页面未设值 → 保持 no-op，不影响全局。
+   * 片底色与场底色同源（悬停/聚焦时同步跟随），标签与框内融为一体 */
+  --scloud-field-label-bg: var(--admin-field-fill);
+  --scloud-field-label-radius: var(--scloud-radius-sm);
+  --scloud-field-label-pad: 2px 8px;
+  /* 片高 = 16px 行高 + 4px padding = 20px；padding-bottom 14 → 标签片高出字段顶仅 6px，
+     顶部留白（.admin-page 8px）与工具栏行间距（12px）都能完整容纳，布局更紧凑 */
+  --md-outlined-field-label-text-padding-bottom: 14px;
+  /* 圆角 */
+  --md-outlined-text-field-container-shape: var(--scloud-radius-md);
+  --md-outlined-select-text-field-container-shape: var(--scloud-radius-md);
+  /* 描边全部透明（注意 select 令牌带 text-field- 前缀） */
+  --md-outlined-text-field-outline-color: transparent;
+  --md-outlined-text-field-hover-outline-color: transparent;
+  --md-outlined-text-field-focus-outline-color: transparent;
+  --md-outlined-select-text-field-outline-color: transparent;
+  --md-outlined-select-text-field-hover-outline-color: transparent;
+  --md-outlined-select-text-field-focus-outline-color: transparent;
+  /* 文字 / 浮动标签配色，与自绘 .admin-input 对齐 */
+  --md-outlined-text-field-label-text-color: var(--md-sys-color-on-surface-variant);
+  --md-outlined-text-field-focus-label-text-color: var(--md-sys-color-primary);
+  --md-outlined-text-field-input-text-color: var(--md-sys-color-on-surface);
+  --md-outlined-select-text-field-label-text-color: var(--md-sys-color-on-surface-variant);
+  --md-outlined-select-text-field-focus-label-text-color: var(--md-sys-color-primary);
+  --md-outlined-select-text-field-input-text-color: var(--md-sys-color-on-surface);
+}
+
+/* 悬停 / 聚焦：仅底色加深，不画任何指示线；标签片底色同步跟随，始终与框内一致 */
+.admin-content md-outlined-text-field:hover:not([disabled]),
+.admin-content md-outlined-select:hover:not([disabled]) {
+  background: var(--admin-field-fill-hover);
+  --scloud-field-label-bg: var(--admin-field-fill-hover);
+}
+.admin-content md-outlined-text-field:focus-within,
+.admin-content md-outlined-select:focus-within {
+  background: var(--admin-field-fill-hover);
+  --scloud-field-label-bg: var(--admin-field-fill-hover);
+}
+
+/* ---- 二选一模式按钮组 ---- */
+.admin-mode-group__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--admin-gap-inline);
+  height: var(--admin-control-h);
+  padding: 0 var(--admin-gap-block);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-md);
+  background: transparent;
+  font-size: var(--scloud-text-base);
+  font-weight: 500;
+  font-family: inherit;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 0.15s var(--admin-ease), border-color 0.15s var(--admin-ease), color 0.15s var(--admin-ease);
+}
+.admin-mode-group__btn:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+}
+.admin-mode-group__btn--active {
+  background: var(--md-sys-color-primary-container);
+  border-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary-container);
+}
+.admin-mode-group__btn .scloud-icon {
+  font-size: var(--scloud-icon-md);
+}
+
+/* ---- 加载指示器 ---- */
+.admin-spinner {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--md-sys-color-primary) 24%, transparent);
+  border-top-color: var(--md-sys-color-primary);
+  animation: admin-spin 0.8s linear infinite;
+}
+@keyframes admin-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 工具栏内的定宽控件：筛选下拉、日期输入。
+ * min-width:0 必须保留 —— md-outlined-select 的宿主样式自带 min-width:210px
+ * （material 源码 select/internal/_shared.scss），flex-basis 只是基准值，
+ * 实际尺寸 = max(min-width, basis)，不压掉它下拉框永远比 160 宽。 */
+.admin-toolbar > .admin-toolbar__narrow {
+  width: 160px;
+  flex: 0 0 160px;
+  min-width: 0;
+}
+
+/* 工具栏里的关键字搜索框：与筛选控件同宽（160px），不独占一行、不伸展；
+ * 同样压掉 min-width —— 原生 input 的固有宽度（约 170px）会把 160px 的
+ * basis 顶大，导致各文本框随 placeholder 长短参差不齐。 */
+.admin-toolbar > md-outlined-text-field {
+  width: auto;
+  flex: 0 0 160px;
+  min-width: 0;
+}
+
+/* ============================================================
+ * 十五、间距归零 —— 本文件里所有 margin 都由 gap 取代
+ *
+ * 这一段是第 1 条约束的执行点：任何进入 .admin-page / .admin-section / .admin-list
+ * 等容器的块级元素都不允许自带纵向 margin，否则 gap 与 margin 叠加，间距失真。
+ * ============================================================ */
+
+.admin-page > *,
+.admin-section > *,
+.admin-list > *,
+.admin-grid > *,
+.admin-dialog__body > *,
+.admin-toolbar > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* ============================================================
+ * 十六、响应式
+ * ============================================================ */
+
+@media (max-width: 1024px) {
+  .admin-grid {
+    --admin-grid-min: 165px;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-layout {
+    flex-direction: column;
+  }
+
+  .admin-nav-column {
+    width: 100%;
+  }
+
+  .admin-nav {
+    width: 100%;
+  }
+
+  .admin-nav-menu {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: visible;
+    flex-wrap: nowrap;
+  }
+
+  .admin-nav-item {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .admin-grid--fixed {
+    --admin-grid-cols: 1;
+  }
+
+  .admin-row__actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-grid {
+    --admin-grid-min: 140px;
+  }
+
+  .admin-page {
+    --admin-gap-page: var(--scloud-space-3);
+  }
+}
+
+/* ============================================================
+ * 通用辅助（个人资料页等设置类页复用）
+ * ============================================================ */
+
+/* 页面级标题（独立路由页 / 弹窗可省，窗口由标题栏提供） */
+.admin-page-title {
+  font-size: var(--scloud-text-2xl);
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  margin: 0;
+  color: var(--md-sys-color-on-surface);
+}
+
+/* 双列页面布局（设置类页通用） */
+.admin-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--admin-gap-page);
+  align-items: start;
+}
+@media (max-width: 768px) {
+  .admin-cols { grid-template-columns: 1fr; }
+}
+.admin-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-gap-page);
+  min-width: 0;
+}
+
+/* 工具栏右对齐变体（操作按钮靠右） */
+.admin-toolbar--end { justify-content: flex-end; }
+
+/* 行内复合：状态点 + 文字 */
+.admin-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-gap-inline);
+}
+
+/* 字段 + 按钮 一行（首元素占满剩余宽度） */
+.admin-field-inline {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--admin-gap-inline);
+}
+.admin-field-inline > :first-child { flex: 1; min-width: 0; }
+
+/* 弱化文字 */
+.admin-muted {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-xs);
+}
+
+/* 列表空 / 错误态文本 */
+.admin-empty-text {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-sm);
+  padding: var(--scloud-space-2) 0;
+}
+.admin-empty-text--error { color: var(--md-sys-color-error); }
+
+/* 对话框内警告文案 */
+.admin-dialog__warn {
+  margin: 0;
+  color: var(--md-sys-color-error);
+  font-size: var(--scloud-text-sm);
+  line-height: 1.5;
+}

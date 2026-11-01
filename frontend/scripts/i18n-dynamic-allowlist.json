@@ -1,0 +1,14 @@
+{
+  "_comment": [
+    "check-i18n 的动态 key 豁免登记表。",
+    "绝大多数动态 t() 已由脚本自动证明（模板字符串取静态前缀比对语言包、",
+    "变量 t(var) 比对同文件的 key 字面量）。只有脚本无法取证的少数情况才在此登记：",
+    "键为源码文件相对路径，值为 { reason（豁免理由）, prefixes（该前缀下的 key 视为已使用） }。"
+  ],
+  "exceptions": {
+    "src/pages/admin/admin-common.ts": {
+      "reason": "setting.<KEY> / setting.<KEY>.hint 由后端设置项 schema 的 key 在运行时拼出，键集合随后端配置项变化，无法静态穷举；未命中时 t() 回落键名并由 settingText 兜底到 desc。",
+      "prefixes": ["setting."]
+    }
+  }
+}

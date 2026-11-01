@@ -1,0 +1,33 @@
+/* ============================================================
+ * 动效可访问性 — prefers-reduced-motion 集中降级
+ *
+ * 加载顺序：必须在所有含动画/过渡的模块之后（app.css 最末尾），
+ * 这样它的覆盖才会生效。
+ *
+ * 设计原则：
+ *  - reduced-motion 下：所有 animation 强制 none，
+ *    transition 保留极短（≤1ms）以维持状态切换但不产生运动感
+ *  - 不区分动画类型（淡入、滑动、旋转一律降级），
+ *    避免遗漏某个新加入的动画
+ * ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* 针对显式 display:none 切换的动画（如 opening/closing）——
+     直接跳过中间帧，避免元素卡在 0 opacity / scale(0.9) 的中间态 */
+  .scloud-window.opening,
+  .scloud-window.closing,
+  .scloud-window.minimizing {
+    transition: none !important;
+  }
+}

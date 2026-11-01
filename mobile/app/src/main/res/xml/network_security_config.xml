@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  网络安全配置：允许明文 HTTP。
+  自托管场景后端常为 http://192.168.x.x:8080（无证书），
+  Android 9+ 默认禁止明文流量，此处按域放开。
+  生产启用 HTTPS 后，可移除 base-config 的 cleartextTrafficPermitted。
+
+  ⚠️ 安全须知：base-config 全局放开明文意味着 Bearer access token、
+  refresh token 与分享密码都以明文传输，同网段攻击者可截获并劫持会话。
+  功能上必须保留（服务器地址由用户动态配置，无法预知明文主机），
+  但请务必：
+    1. 生产/公网部署强制 HTTPS（后端配 TLS 或反代终结）；
+    2. 仅在可信内网使用明文 HTTP;
+    3. 发布渠道说明中提示用户优先填写 https:// 地址。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

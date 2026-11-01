@@ -1,0 +1,449 @@
+/* ============================================================
+ * 共享 / 权限侧栏（右侧滑出 drawer）— 由编辑器标题栏的共享控件 /
+ * 文件标题打开，见 components/share/share-panel.ts
+ *
+ * 全自绘控件（不依赖 Material 组件）：统一 34px 输入、28px 控件行、
+ * 13px 正文、12px 辅助，避免混用组件造成的尺寸与圆角不一致。
+ * ============================================================ */
+
+.scloud-share-drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 10003;
+}
+
+/* 遮罩：点击关闭 */
+.scloud-share-drawer-mask {
+  position: absolute;
+  inset: 0;
+  background: var(--scloud-scrim);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.scloud-share-drawer-root.open .scloud-share-drawer-mask {
+  opacity: 1;
+}
+
+/* 面板本体：右侧滑出 */
+.scloud-share-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 360px;
+  max-width: 92vw;
+  display: flex;
+  flex-direction: column;
+  background: var(--md-sys-color-surface-container-low);
+  border-left: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: var(--scloud-shadow-xl);
+  transform: translateX(100%);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.scloud-share-drawer-root.open .scloud-share-drawer {
+  transform: none;
+}
+
+/* ---- 头部：标题 + 文件名 + 关闭 ---- */
+.scloud-drawer-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  height: 56px;
+  padding: 0 var(--scloud-space-4);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.scloud-drawer-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.scloud-drawer-title {
+  font-size: var(--scloud-text-md);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.25;
+}
+
+.scloud-drawer-subtitle {
+  margin-top: 2px;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scloud-drawer-close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--scloud-radius-md);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.scloud-drawer-close:hover {
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-drawer-close .scloud-icon {
+  font-size: 16px;
+}
+
+/* ---- 内容区 ---- */
+.scloud-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--scloud-space-3) var(--scloud-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-3);
+}
+
+/* 邀请输入框：灰底无边框，聚焦描边主色 */
+.scloud-drawer-field {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  height: 34px;
+  padding: 0 var(--scloud-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface-container-high);
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.scloud-drawer-field:focus-within {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-surface);
+}
+
+.scloud-drawer-field .scloud-icon {
+  flex-shrink: 0;
+  font-size: 16px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-drawer-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--scloud-text-base);
+  color: var(--md-sys-color-on-surface);
+  font-family: inherit;
+}
+
+.scloud-drawer-input::placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 用户 / 用户组切换：自绘分段控件 */
+.scloud-drawer-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.scloud-drawer-tab {
+  flex: 1;
+  height: 26px;
+  border: none;
+  border-radius: var(--scloud-radius-sm);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-sm);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.scloud-drawer-tab:hover {
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-drawer-tab.is-active {
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+/* 搜索结果 / 用户组列表 */
+.scloud-drawer-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 172px;
+  overflow-y: auto;
+}
+
+.scloud-drawer-results:empty {
+  display: none;
+}
+
+.scloud-drawer-result {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--scloud-space-2);
+  border: none;
+  border-radius: var(--scloud-radius-md);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-base);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.scloud-drawer-result:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.scloud-drawer-result-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scloud-drawer-result-hint {
+  flex-shrink: 0;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-primary);
+}
+
+/* 提示文字（加载中 / 空状态 / 错误） */
+.scloud-drawer-hint {
+  padding: var(--scloud-space-2) 0;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-drawer-hint.is-error {
+  color: var(--md-sys-color-error);
+}
+
+/* ---- 已授权成员 ---- */
+.scloud-drawer-section {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  /* 与上方邀请区分隔，形成「邀请 / 成员」两个区块 */
+  margin-top: var(--scloud-space-1);
+  padding-top: var(--scloud-space-3);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.scloud-drawer-count {
+  font-weight: 400;
+}
+
+.scloud-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: calc(var(--scloud-space-1) * -1);
+}
+
+.scloud-drawer-row {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-2);
+  height: 44px;
+  padding: 0 var(--scloud-space-2);
+  border-radius: var(--scloud-radius-md);
+  transition: background-color 0.15s;
+}
+
+.scloud-drawer-row:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+/* 头像：首字母圆形（用户 / 组用图标） */
+.scloud-drawer-avatar {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-size: var(--scloud-text-sm);
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+
+.scloud-drawer-avatar.is-group {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.scloud-drawer-avatar .scloud-icon {
+  font-size: 16px;
+}
+
+.scloud-drawer-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.scloud-drawer-row-name {
+  font-size: var(--scloud-text-base);
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scloud-drawer-row-kind {
+  margin-top: 1px;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 权限档位：可浏览 / 可编辑（原生 select 全自绘外观，尺寸与行内控件一致） */
+.scloud-drawer-perm-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.scloud-drawer-perm-box .scloud-icon {
+  position: absolute;
+  right: 3px;
+  font-size: 14px;
+  color: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
+}
+
+.scloud-drawer-perm {
+  height: 26px;
+  padding: 0 20px 0 8px;
+  border: none;
+  border-radius: var(--scloud-radius-sm);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--scloud-text-sm);
+  font-family: inherit;
+  cursor: pointer;
+  appearance: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.scloud-drawer-perm:hover {
+  background-color: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+
+.scloud-drawer-perm:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 1px;
+}
+
+/* 移除授权：行内右侧，hover 变危险色 */
+.scloud-drawer-remove {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--scloud-radius-sm);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  /* 常态淡化，避免与权限档位抢视觉；行悬浮时恢复 */
+  opacity: 0.55;
+  transition: background-color 0.15s, color 0.15s, opacity 0.15s;
+}
+
+.scloud-drawer-row:hover .scloud-drawer-remove {
+  opacity: 1;
+}
+
+.scloud-drawer-remove:hover {
+  background: color-mix(in srgb, var(--md-sys-color-error) 12%, transparent);
+  color: var(--md-sys-color-error);
+  opacity: 1;
+}
+
+.scloud-drawer-remove .scloud-icon {
+  font-size: 16px;
+}
+
+/* ---- 底部快捷操作 ---- */
+.scloud-drawer-foot {
+  flex-shrink: 0;
+  display: flex;
+  gap: var(--scloud-space-2);
+  padding: var(--scloud-space-3) var(--scloud-space-4);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.scloud-drawer-foot-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--scloud-space-1);
+  height: 34px;
+  padding: 0 var(--scloud-space-3);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--scloud-radius-md);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-base);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.scloud-drawer-foot-btn:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.scloud-drawer-foot-btn.is-primary {
+  border-color: transparent;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.scloud-drawer-foot-btn.is-primary:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 88%, var(--md-sys-color-on-primary));
+}
+
+.scloud-drawer-foot-btn .scloud-icon {
+  font-size: 16px;
+}

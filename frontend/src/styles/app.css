@@ -1,0 +1,73 @@
+/* ============================================================
+ * SCloud App Styles - Entry Point
+ * All styles are split into modular files under ./modules/
+ *
+ * 五层导入顺序（从低到高的覆盖链）：
+ *   Layer 1: Tokens        — 设计令牌
+ *   Layer 2: Base          — 重置 + 全局基础
+ *   Layer 3: Primitives    — 工具类 / 结构布局（低特异性，可被上层覆盖）
+ *   Layer 4: Components    — 各组件 & 页面样式
+ *   Layer 5: Overrides     — 可访问性 / 打印等全局覆盖（必须在最后）
+ *
+ * ⚠️ 新增 CSS 文件时，请根据"被谁覆盖 / 覆盖谁"的关系放入对应层。
+ *    低层文件不应依赖高层文件的样式。
+ * ============================================================ */
+
+/* ============================================================
+ * Layer 1: Tokens — 设计令牌
+ * ============================================================ */
+@import './modules/_theme.css';
+
+/* ============================================================
+ * Layer 2: Base — 重置 + 全局基础
+ * ============================================================ */
+@import './modules/_base.css';
+
+/* ============================================================
+ * Layer 3: Primitives — 工具类 / 结构布局
+ *
+ * 这层的规则特异性最低（单一类名或通用结构选择器），
+ * 后面的组件层可以安全地覆盖它们。
+ * ============================================================ */
+@import './modules/_utility.css';
+@import './modules/_layout.css';
+@import './modules/_form.css';
+@import './modules/_misc.css';
+
+/* ============================================================
+ * Layer 4: Components — 各组件 & 页面样式
+ *
+ * 按从通用到具体排列。同类组件字母序。
+ * ============================================================ */
+@import './modules/_page.css';
+@import './modules/_admin.css';
+@import './modules/_app-launcher.css';
+@import './modules/_blur.css';
+@import './modules/_components.css';
+@import './modules/_context-menu.css';
+@import './modules/_date-picker.css';
+@import './modules/_desktop.css';
+@import './modules/_editor.css';
+@import './modules/_file-list.css';
+@import './modules/_login.css';
+@import './modules/_lockscreen.css';
+@import './modules/_menu.css';
+@import './modules/_music-player.css';
+@import './modules/_search-popup.css';
+@import './modules/_share-panel.css';
+@import './modules/_sidebar.css';
+@import './modules/_slider.css';
+@import './modules/_theme-panel.css';
+@import './modules/_tooltip.css';
+@import './modules/_upload-panel.css';
+@import './modules/_upload-queue.css';
+@import './modules/_user-panel.css';
+@import './modules/_widgets.css';
+@import './modules/_window-manager.css';
+
+/* ============================================================
+ * Layer 5: Overrides — 可访问性 / 打印等全局覆盖
+ * ⚠️ 这两行必须始终在所有组件之后，否则会被源文件覆盖。
+ * ============================================================ */
+@import './modules/_print.css';
+@import './modules/_motion.css';

@@ -1,0 +1,183 @@
+/* ============================================================
+ * 全局打印适配
+ *
+ * 三要素（来自 Tabler 实践）：
+ *  1. 强制浅色（color-scheme:light） — 避免打印机浪费墨水打印深色背景
+ *  2. 隐藏导航 / 悬浮 / 按钮 / 分页控件
+ *  3. 表格补边框 + thead 跨页重复 + 卡片去阴影
+ *
+ * 加载顺序：与 _motion.css 同级（末尾），避免被源文件覆盖。
+ *
+ * 注意：编辑器/表格组件内部更精细的打印样式保留在各自文件
+ * （如 _editor.css 的 @media print），本文件处理全局通用规则。
+ * ============================================================ */
+
+@media print {
+  /* ---- 1. 强制浅色 ---- */
+  :root {
+    color-scheme: light !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    background-color: transparent !important;
+    color: #000 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  /* ---- 2. 隐藏打印中不需要的 UI —— 导航 / 浮动 / 交互 ---- */
+
+  /* 顶部栏 / 地址栏 / 工具栏 / 侧边栏 / 状态栏 */
+  .scloud-topbar,
+  .explorer-navbar,
+  .explorer-addressbar-wrapper,
+  .explorer-toolbar,
+  .explorer-sidebar,
+  .office-statusbar,
+  .scloud-office-zoom,
+  .scloud-office-statusbar,
+  .scloud-titlebar,
+
+  /* 浮动交互组件 */
+  .scloud-weather-widget,
+  .scloud-weather-panels,
+  .scloud-music-player,
+  .scloud-upload-ball,
+  .scloud-upload-panel,
+  .scloud-app-menu,
+  .ctx-menu,
+  .scloud-tooltip,
+  .admin-dialog-overlay,
+
+  /* 窗口管理器（标题栏按钮等） */
+  .scloud-window-controls,
+  .scloud-window-layer .scloud-window:not(.scloud-office-printing),
+
+  /* 通用按钮 / 交互 */
+  button,
+  [role="button"],
+  .admin-btn,
+  .toolbar-btn,
+  .scloud-btn,
+  md-filled-button,
+  md-outlined-button,
+  md-text-button,
+  md-filled-tonal-button,
+  md-elevated-button,
+  md-icon-button,
+  md-fab,
+
+  /* 分页 / 加载 / 空状态 */
+  .admin-pagination,
+  .admin-spinner,
+  .empty-state,
+  .loading-center,
+
+  /* 焦点轮廓 —— 只去掉轮廓，不能 display:none：
+     正在编辑的文档（contenteditable / ProseMirror）打印时通常仍持有焦点，
+     隐藏整个元素会直接打出空白页。 */
+  :focus,
+  :focus-visible {
+    outline: none !important;
+  }
+
+  /* ---- 3. 表格打印优化 ---- */
+
+  /* 确保表格边框在打印时可见 */
+  table,
+  thead,
+  tbody,
+  tr,
+  th,
+  td {
+    border-collapse: collapse !important;
+  }
+
+  table {
+    width: 100% !important;
+    border: 1px solid #000 !important;
+  }
+
+  th,
+  td {
+    border: 1px solid #333 !important;
+    padding: 4px 8px !important;
+  }
+
+  /* 表头跨页重复 */
+  thead {
+    display: table-header-group !important;
+  }
+
+  /* 表格行避免跨页截断 */
+  tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* ---- 4. 卡片 / 区块 ---- */
+
+  /* 去除卡片阴影，保留结构边框以便区分 */
+  .admin-section,
+  .admin-row,
+  .profile-card,
+  .admin-stat,
+  .admin-list--table {
+    box-shadow: none !important;
+    border: 1px solid #ccc !important;
+    border-radius: 0 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* ---- 5. 布局：让内容占满整行 ---- */
+
+  .explorer-root,
+  .explorer-content-row,
+  .explorer-main,
+  .admin-layout {
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  .admin-content,
+  .admin-page,
+  .page-admin {
+    overflow: visible !important;
+    height: auto !important;
+    padding: 0 !important;
+  }
+
+  /* 列表在打印时必须整体展开：内部滚动容器只会输出可视区域，会丢行 */
+  .admin-page > .admin-list,
+  .admin-list--table {
+    flex: none !important;
+    overflow: visible !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+
+  /* ---- 6. 分页符控制 ---- */
+
+  /* 强制主要区块从新页开始 */
+  .admin-section,
+  .profile-card {
+    page-break-before: auto !important;
+  }
+
+  /* 避免标题孤行 */
+  h1, h2, h3, h4, h5, h6 {
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  /* 分页符元素不可见（编辑器有自己的处理） */
+  .swd-page-break::after {
+    display: none !important;
+  }
+}

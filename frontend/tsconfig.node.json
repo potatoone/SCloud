@@ -1,0 +1,12 @@
+{
+  // 构建配置（vite / vitest）的类型检查。
+  // 主 tsconfig.json 的 include 只覆盖 src 与 tests，构建配置此前**完全不受
+  // 类型检查保护** —— vite.config.ts 里拼错一个字段名要到运行时才发现。
+  // 这里用独立的 project 单独检查，避免把 node 全局混进浏览器代码。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["vite.config.ts", "vitest.config.ts", "vitest.collab.config.ts"]
+}

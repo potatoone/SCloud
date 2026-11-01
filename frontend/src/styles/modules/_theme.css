@@ -1,0 +1,279 @@
+/* ============================================================
+ * Material 3 主题色板 (light / dark)
+ * @material/web 组件默认使用该色板，通过 --md-sys-color-* 变量引用
+ * 切换暗色模式时在 <html>.dark 上 设置 color-scheme + 覆写色板
+ * ============================================================ */
+:root {
+  color-scheme: light;
+
+  /* ---- SCloud 设计令牌：spacing / typography / radius / icon 等 ---- */
+  /* Spacing scale */
+  --scloud-space-1: 4px;
+  --scloud-space-2: 8px;
+  --scloud-space-3: 12px;
+  --scloud-space-4: 16px;
+  --scloud-space-5: 20px;
+  --scloud-space-6: 24px;
+  --scloud-space-8: 32px;
+
+  /* Typography scale */
+  --scloud-text-xs: 11px;   /* 极小字/辅助文字 */
+  --scloud-text-sm: 12px;   /* 小字/次要标签 */
+  --scloud-text-base: 13px; /* 正文/表格行高 */
+  --scloud-text-md: 14px;   /* 常规字号/标题 */
+  --scloud-text-lg: 16px;   /* 常规大字标题 */
+  --scloud-text-xl: 18px;   /* 区段标题/卡片标题 */
+  --scloud-text-2xl: 24px;  /* 页面标题 */
+  --scloud-text-3xl: 28px;  /* 大号标题 */
+  --scloud-text-4xl: 32px;  /* 超大号数字 */
+
+  /* Border radius scale */
+  --scloud-radius-xs: 2px;  /* 编辑器图片等微圆角 */
+  --scloud-radius-sm: 4px;
+  --scloud-radius-md: 8px;
+  --scloud-radius-lg: 12px;
+  --scloud-radius-xl: 16px;
+  --scloud-radius-2xl: 24px;
+  --scloud-radius-full: 999px; /* 胶囊/药丸形，用于开关轨道、进度条、胶囊按钮 */
+
+  /* 对话框阴影 — 比 lg 重、比 xl 轻，适配弹窗层级 */
+  --scloud-shadow-dialog: 0 8px 32px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.1);
+
+  /* 下拉菜单浮层阴影 */
+  --scloud-shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.14);
+
+  /* Material Web 组件尺寸/圆角对齐自定义控件外观（字段高≈32 / 圆角 8 / 字号 13 / 菜单 12 / 弹窗 16）
+     注意：文本框没有 container-height token，高度 = top-space + 行高 + bottom-space，
+     所以压高度必须改上下留白（默认各 16px）。 */
+  --md-outlined-text-field-container-shape: 8px;
+  --md-outlined-text-field-top-space: 6px;
+  --md-outlined-text-field-bottom-space: 6px;
+  --md-outlined-field-top-space: 6px;
+  --md-outlined-field-bottom-space: 6px;
+  --md-outlined-text-field-input-text-size: 13px;
+  --md-outlined-text-field-label-text-size: 13px;
+  --md-outlined-select-text-field-container-shape: 8px;
+  --md-outlined-select-text-field-input-text-size: 13px;
+  --md-outlined-select-text-field-label-text-size: 13px;
+  --md-filled-text-field-container-shape: 8px;
+  --md-filled-text-field-top-space: 9px;
+  --md-filled-text-field-bottom-space: 9px;
+  --md-filled-button-container-height: 36px;
+  --md-filled-tonal-button-container-height: 36px;
+  --md-outlined-button-container-height: 36px;
+  --md-text-button-container-height: 36px;
+  --md-elevated-button-container-height: 36px;
+  /* icon-button 的宿主/悬停背景尺寸 = state-layer 的宽高两个 token。
+     只设高度会让所有未单独定尺寸的按钮变成 40（默认宽）×36 的椭圆，
+     悬停背景看起来像"胖圆角方块"、图标也偏 —— 两个必须成对设置 */
+  --md-icon-button-state-layer-height: 36px;
+  --md-icon-button-state-layer-width: 36px;
+  --md-menu-container-shape: 12px;
+  --md-menu-container-elevation: 1;
+  --md-menu-container-shadow-color: rgba(0, 0, 0, 0.12);
+  --md-menu-top-space: 6px;
+  --md-menu-bottom-space: 6px;
+  /* 注意：下拉选项行（md-select-option）内部 labs <md-item> 写死 min-height:56px 且无 token，
+     --md-menu-item-* 对其无效；选项行高度由 md.ts 的 compactOptionRow 注入样式控制。 */
+  --md-dialog-container-shape: 16px;
+
+  /* Icon size scale */
+  --scloud-icon-sm: 16px;
+  --scloud-icon-md: 18px;
+  --scloud-icon-lg: 20px;
+  --scloud-icon-xl: 24px;   /* 默认 .scloud-icon 尺寸 */
+  --scloud-icon-2xl: 32px;
+  --scloud-icon-3xl: 48px;
+  --scloud-icon-4xl: 64px;
+
+  /* Layout constants */
+  --scloud-sidebar-width: 240px;
+  --scloud-dialog-max-width: 560px;
+  --scloud-page-padding: var(--scloud-space-6);
+  --scloud-top-bar-height: 56px;
+  --scloud-viewport-height: 100vh;
+  /* Unified spacing: screen edge margin + inter-element gap */
+  --scloud-edge-margin: var(--scloud-space-2);   /* 8px — topbar padding, window margin, framed border */
+  --scloud-element-gap: var(--scloud-space-1);   /* 4px — group gap, capsule internal gap */
+
+  /* Light theme — Material 3 baseline */
+  /* Light theme - QuickShell warm neutral palette */
+  --md-sys-color-primary: #6750A4;
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #EADDFF;
+  --md-sys-color-on-primary-container: #21005D;
+  --md-sys-color-secondary: #625B71;
+  --md-sys-color-on-secondary: #FFFFFF;
+  --md-sys-color-secondary-container: #E8DEF8;
+  --md-sys-color-on-secondary-container: #1D192B;
+  --md-sys-color-tertiary: #7D5260;
+  --md-sys-color-on-tertiary: #FFFFFF;
+  --md-sys-color-tertiary-container: #FFD8E4;
+  --md-sys-color-on-tertiary-container: #31111D;
+  --md-sys-color-error: #B3261E;
+  --md-sys-color-on-error: #FFFFFF;
+  --md-sys-color-error-container: #F9DEDC;
+  --md-sys-color-on-error-container: #410E0B;
+  --md-sys-color-background: #FEF7FF;
+  --md-sys-color-on-background: #1D1B20;
+  --md-sys-color-surface: #FEF7FF;
+  --md-sys-color-on-surface: #1D1B20;
+  --md-sys-color-surface-variant: #E7E0EC;
+  --md-sys-color-on-surface-variant: #49454F;
+  --md-sys-color-outline: #79747E;
+  --md-sys-color-outline-variant: #CAC4D0;
+  --md-sys-color-surface-container-lowest: #FFFFFF;
+  --md-sys-color-surface-container-low: #F7F2FA;
+  --md-sys-color-surface-container: #F3EDF7;
+  --md-sys-color-surface-container-high: #ECE6F0;
+  --md-sys-color-surface-container-highest: #E6E0E9;
+  --md-sys-color-inverse-surface: #322F35;
+  --md-sys-color-inverse-on-surface: #F5EFF7;
+
+  /* M3 补全 — shadow / scrim / surface-dim / surface-bright / inverse-primary */
+  --md-sys-color-shadow: #000000;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-surface-dim: #DED8E1;
+  --md-sys-color-surface-bright: #FEF7FF;
+  --md-sys-color-inverse-primary: #D0BCFF;
+
+  /* M3 补全 — fixed 色彩（明暗模式相同） */
+  --md-sys-color-primary-fixed: #EADDFF;
+  --md-sys-color-primary-fixed-dim: #D0BCFF;
+  --md-sys-color-on-primary-fixed: #21005D;
+  --md-sys-color-on-primary-fixed-variant: #4F378B;
+  --md-sys-color-secondary-fixed: #E8DEF8;
+  --md-sys-color-secondary-fixed-dim: #CCC2DC;
+  --md-sys-color-on-secondary-fixed: #1D192B;
+  --md-sys-color-on-secondary-fixed-variant: #4A4458;
+  --md-sys-color-tertiary-fixed: #FFD8E4;
+  --md-sys-color-tertiary-fixed-dim: #EFB8C8;
+  --md-sys-color-on-tertiary-fixed: #31111D;
+  --md-sys-color-on-tertiary-fixed-variant: #633348;
+
+  /* 系统语义色 */
+  --scloud-color-success: #1F6B3D;
+  --scloud-color-on-surface-variant: var(--md-sys-color-on-surface-variant);
+
+  /* Elevation（box-shadow 色阶） */
+  --md-sys-elevation-level1: 0px 1px 2px 0px rgba(0,0,0,0.3), 0px 1px 3px 1px rgba(0,0,0,0.15);
+  --md-sys-elevation-level2: 0px 1px 2px 0px rgba(0,0,0,0.3), 0px 2px 6px 2px rgba(0,0,0,0.15);
+  --md-sys-elevation-level3: 0px 1px 3px 0px rgba(0,0,0,0.3), 0px 4px 8px 3px rgba(0,0,0,0.15);
+
+  /* SCloud 语义阴影变量 — 适配明暗主题 */
+  --scloud-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.12);
+  --scloud-shadow-sm-hover: 0 4px 12px rgba(0, 0, 0, 0.18);
+  --scloud-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.16), 0 1px 4px rgba(0, 0, 0, 0.1);
+  --scloud-shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --scloud-shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.22), 0 4px 12px rgba(0, 0, 0, 0.12);
+
+  /* 遮罩层 scrim */
+  --scloud-scrim: rgba(0, 0, 0, 0.35);
+  /* 强遮罩：媒体预览等"要盖住整个桌面"的场景（弱遮罩会让底下的图标透出来） */
+  --scloud-scrim-strong: rgba(0, 0, 0, 0.86);
+  /* 强遮罩上的控件（关闭按钮）：深色底上固定用浅色，双主题一致 */
+  --scloud-overlay-control-bg: rgba(255, 255, 255, 0.2);
+  --scloud-overlay-control-fg: #fff;
+
+  /* 桌面图标色彩：亮白磨砂盘 + 深字形（固定，不随壁纸翻转）。
+     这里的值是无壁纸 / 尚未采样时的回落默认 */
+  --scloud-desktop-icon-hover: rgba(0, 0, 0, 0.1);
+  --scloud-desktop-icon-bg: rgba(96, 100, 108, 0.38);
+  --scloud-desktop-icon-text: rgba(255, 255, 255, 0.95);
+  --scloud-desktop-icon-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.8),
+    0 0 12px rgba(0, 0, 0, 0.45);
+
+  /* 窗口标题栏半透明背景 */
+  --scloud-titlebar-bg: var(--md-sys-color-surface-container-high);
+
+  /* 登录页渐变 — 基于 primary 派生 */
+  --scloud-login-gradient: linear-gradient(45deg,
+    color-mix(in srgb, var(--md-sys-color-primary) 60%, #5b7fff) 0%,
+    color-mix(in srgb, var(--md-sys-color-primary) 70%, #507fff) 30%,
+    color-mix(in srgb, var(--md-sys-color-primary) 80%, #4275ff) 50%,
+    color-mix(in srgb, var(--md-sys-color-primary) 85%, #356bff) 70%,
+    color-mix(in srgb, var(--md-sys-color-primary) 95%, #0044ff) 100%);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  /* Dark theme — Material 3 baseline */
+  /* Dark theme - QuickShell warm neutral palette */
+  --md-sys-color-primary: #D0BCFF;
+  --md-sys-color-on-primary: #381E72;
+  --md-sys-color-primary-container: #4F378B;
+  --md-sys-color-on-primary-container: #EADDFF;
+  --md-sys-color-secondary: #CCC2DC;
+  --md-sys-color-on-secondary: #332D41;
+  --md-sys-color-secondary-container: #4A4458;
+  --md-sys-color-on-secondary-container: #E8DEF8;
+  --md-sys-color-tertiary: #EFB8C8;
+  --md-sys-color-on-tertiary: #492532;
+  --md-sys-color-tertiary-container: #633348;
+  --md-sys-color-on-tertiary-container: #FFD8E4;
+  --md-sys-color-error: #F2B8B5;
+  --md-sys-color-on-error: #601410;
+  --md-sys-color-error-container: #8C1D18;
+  --md-sys-color-on-error-container: #F9DEDC;
+  --md-sys-color-background: #141218;
+  --md-sys-color-on-background: #E6E0E9;
+  --md-sys-color-surface: #141218;
+  --md-sys-color-on-surface: #E6E0E9;
+  --md-sys-color-surface-variant: #49454F;
+  --md-sys-color-on-surface-variant: #CAC4D0;
+  --md-sys-color-outline: #938F99;
+  --md-sys-color-outline-variant: #49454F;
+  --md-sys-color-surface-container-lowest: #0F0D13;
+  --md-sys-color-surface-container-low: #1D1B20;
+  --md-sys-color-surface-container: #211F26;
+  --md-sys-color-surface-container-high: #2B2930;
+  --md-sys-color-surface-container-highest: #36343B;
+  --md-sys-color-inverse-surface: #E6E0E9;
+  --md-sys-color-inverse-on-surface: #322F35;
+
+  /* M3 补全 — shadow / scrim / surface-dim / surface-bright / inverse-primary */
+  --md-sys-color-shadow: #000000;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-surface-dim: #141218;
+  --md-sys-color-surface-bright: #3B383F;
+  --md-sys-color-inverse-primary: #6750A4;
+
+  /* M3 补全 — fixed 色彩（明暗模式相同） */
+  --md-sys-color-primary-fixed: #EADDFF;
+  --md-sys-color-primary-fixed-dim: #D0BCFF;
+  --md-sys-color-on-primary-fixed: #21005D;
+  --md-sys-color-on-primary-fixed-variant: #4F378B;
+  --md-sys-color-secondary-fixed: #E8DEF8;
+  --md-sys-color-secondary-fixed-dim: #CCC2DC;
+  --md-sys-color-on-secondary-fixed: #1D192B;
+  --md-sys-color-on-secondary-fixed-variant: #4A4458;
+  --md-sys-color-tertiary-fixed: #FFD8E4;
+  --md-sys-color-tertiary-fixed-dim: #EFB8C8;
+  --md-sys-color-on-tertiary-fixed: #31111D;
+  --md-sys-color-on-tertiary-fixed-variant: #633348;
+
+  /* 暗色模式别名补全 */
+  --scloud-color-on-surface-variant: var(--md-sys-color-on-surface-variant);
+
+  --scloud-color-success: #4CAF6A;
+
+  --md-sys-elevation-level1: 0px 1px 2px 0px rgba(0,0,0,0.3), 0px 1px 3px 1px rgba(0,0,0,0.15);
+  --md-sys-elevation-level2: 0px 1px 2px 0px rgba(0,0,0,0.3), 0px 2px 6px 2px rgba(0,0,0,0.15);
+  --md-sys-elevation-level3: 0px 4px 8px 3px rgba(0,0,0,0.15), 0px 1px 3px 0px rgba(0,0,0,0.3);
+
+  /* SCloud 语义阴影变量 — 暗色主题加深 */
+  --scloud-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --scloud-shadow-sm-hover: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --scloud-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.2);
+  --scloud-shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.2);
+  --scloud-shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.25);
+  --scloud-shadow-dialog: 0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --scloud-shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.35);
+
+  /* 遮罩层 scrim — 暗色主题加深 */
+  --scloud-scrim: rgba(0, 0, 0, 0.5);
+
+  /* 窗口标题栏半透明背景 — 暗色 */
+  --scloud-titlebar-bg: var(--md-sys-color-surface-container-high);
+}

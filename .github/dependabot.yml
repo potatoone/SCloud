@@ -1,0 +1,49 @@
+version: 2
+
+# 依赖更新策略：四个 ecosystem 全部按月聚合，减少 PR 噪音。
+# 合入前仍需本地/CI 全绿——本项目 CI 对 Go/TS/office 均有编译与测试门禁。
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels: [dependencies, ci]
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /backend
+    schedule:
+      interval: monthly
+    labels: [dependencies, backend]
+    groups:
+      go:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    labels: [dependencies, frontend]
+    groups:
+      frontend:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /office
+    schedule:
+      interval: monthly
+    labels: [dependencies, office]
+    groups:
+      office:
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directory: /mobile
+    schedule:
+      interval: monthly
+    labels: [dependencies, mobile]
+    groups:
+      android:
+        patterns: ["*"]

@@ -1,0 +1,185 @@
+/* ============================================================
+ * 日期选择器 —— 只读日期字段 + 日历浮层
+ *
+ * 浮层外壳复用 .ctx-menu（见 components/date-picker.ts），
+ * containerRole('dialog') 会同时加上 .ctx-menu--custom 去掉菜单专属约束，
+ * 因此这里只需要管面板内部。
+ *
+ * 今日 / 选中的视觉分工按 MD3 日期选择器规范：
+ *   今天 = 描边圆环，选中 = 填充圆。
+ * 桌面日历部件（.scloud-cal-cell）恰好相反（今天填充、选中描边），
+ * 那是"浏览某天的日程"的语义，与"选出某一天"不同，故不强行统一。
+ * 单元格几何仍沿用它的圆形，保持两个日历看起来是一个产品。
+ * ============================================================ */
+
+/* 字段右侧的日历图标：绝对定位在输入框右端，纯提示，整块字段都是点击区 */
+.datepick-field .admin-input__field {
+  padding-right: 36px;
+}
+.datepick-icon {
+  position: absolute;
+  right: var(--admin-gap-block);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--scloud-icon-md);
+  color: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
+}
+
+/* 字段是只读的，但要传达"可点击"。 */
+.datepick-field {
+  cursor: pointer;
+}
+
+.datepick {
+  width: 260px;
+  padding: var(--scloud-space-3) var(--scloud-space-3) var(--scloud-space-2);
+}
+
+/* ---- 头部：月份标签 + 上/下月 ---- */
+.datepick-head {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-1);
+  margin-bottom: var(--scloud-space-2);
+}
+
+.datepick-label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--scloud-text-base);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.datepick-nav {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--scloud-radius-md);
+  background: none;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.datepick-nav .scloud-icon {
+  font-size: var(--scloud-icon-md);
+  line-height: 1;
+}
+
+.datepick-nav:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ---- 网格：7 列，星期表头 + 42 个日期 ---- */
+.datepick-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.datepick-week {
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.datepick-day {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  font-family: inherit;
+  font-size: var(--scloud-text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.datepick-day:hover {
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+/* 前后月补齐的日子：弱化但仍可点（点它会直接选中该日期，与桌面日历一致） */
+.datepick-day.is-outside {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.45;
+}
+
+/* 今天：描边环 */
+.datepick-day.is-today {
+  box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary);
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+/* 选中：填充。放在 is-today 之后，两者同时命中时以填充为准 */
+.datepick-day.is-selected {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.datepick-day.is-selected:hover {
+  background: var(--md-sys-color-primary);
+  opacity: 0.92;
+}
+
+.datepick-day:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 1px;
+}
+
+/* ---- 底部：今天 / 清除 ---- */
+.datepick-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--scloud-space-2);
+  margin-top: var(--scloud-space-2);
+  padding-top: var(--scloud-space-2);
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+}
+
+.datepick-action {
+  height: 28px;
+  padding: 0 var(--scloud-space-2);
+  border: none;
+  border-radius: var(--scloud-radius-md);
+  background: none;
+  font-family: inherit;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-primary);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.datepick-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+}
+
+/* 未选择日期时"清除"无意义 */
+.datepick-action:disabled {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.38;
+  cursor: default;
+}

@@ -1,0 +1,113 @@
+/* ============================================================
+ * Slider — 圆角内联进度条统一样式（无手柄球）
+ *
+ * 将 md-slider 的手柄球（handleNub）完全隐藏，
+ * 只保留圆角内联进度条轨道 + 进度填充。
+ * ============================================================ */
+
+/* ---- 全局 md-slider 统一样式 ---- */
+md-slider {
+  /* 轨道高度 */
+  --md-slider-inactive-track-height: 15px;
+  --md-slider-active-track-height: 15px;
+  /* 全圆角 */
+  --md-slider-inactive-track-shape: 9999px;
+  --md-slider-active-track-shape: 9999px;
+
+  /* 轨道颜色 */
+  --md-slider-inactive-track-color: var(--md-sys-color-surface-container-highest);
+  /* 进度条颜色 */
+  --md-slider-active-track-color: var(--md-sys-color-primary);
+
+  /* 手柄球尺寸设为 0 — 完全隐藏 */
+  --md-slider-handle-height: 0px;
+  --md-slider-handle-width: 0px;
+  /* 手柄颜色 */
+  --md-slider-handle-color: transparent;
+  --md-slider-hover-handle-color: transparent;
+  --md-slider-focus-handle-color: transparent;
+  --md-slider-pressed-handle-color: transparent;
+  /* 无阴影 */
+  --md-slider-handle-elevation: 0;
+
+  /* 状态层大小保留（触摸交互区域） */
+  --md-slider-state-layer-size: 36px;
+
+  /* 禁用态 */
+  --md-slider-disabled-inactive-track-color: var(--md-sys-color-surface-container-high);
+  --md-slider-disabled-active-track-color: var(--md-sys-color-on-surface-variant);
+  --md-slider-disabled-handle-color: transparent;
+
+  /* 悬浮/按压态 */
+  --md-slider-hover-state-layer-color: transparent;
+  --md-slider-hover-state-layer-opacity: 0;
+  --md-slider-pressed-state-layer-color: transparent;
+  --md-slider-pressed-state-layer-opacity: 0;
+}
+
+/* ---- 主题面板中的滑块 ---- */
+.scloud-theme-slider-row md-slider {
+  --md-slider-inactive-track-height: 8px;
+  --md-slider-active-track-height: 8px;
+  --md-slider-state-layer-size: 24px;
+}
+
+/* ---- 个人资料页中的滑块 ---- */
+.admin-slider-row md-slider {
+  --md-slider-inactive-track-height: 15px;
+  --md-slider-active-track-height: 15px;
+}
+
+/* ---- 音乐播放器进度条（ctrls 下方，已播放用 accent 色） ---- */
+.scloud-music-prog-area md-slider {
+  --md-slider-inactive-track-height: 4px;
+  --md-slider-active-track-height: 4px;
+  --md-slider-inactive-track-color: var(--music-surface-container-high);
+  --md-slider-active-track-color: var(--music-accent);
+  --md-slider-state-layer-size: 20px;
+  --md-slider-hover-state-layer-color: var(--music-accent);
+  --md-slider-hover-state-layer-opacity: 0.08;
+  --md-slider-pressed-state-layer-color: var(--music-accent);
+  --md-slider-pressed-state-layer-opacity: 0.12;
+}
+/* 无封面时进度条用主题色（不取色） */
+.scloud-music-cover-area.no-cover-bg .scloud-music-prog-area md-slider {
+  --md-slider-active-track-color: var(--music-on-surface-variant);
+  --md-slider-hover-state-layer-color: var(--music-on-surface-variant);
+  --md-slider-pressed-state-layer-color: var(--music-on-surface-variant);
+}
+
+/* ---- 音乐播放器音量条（pl-head 中间，主题色） ---- */
+.scloud-music-pl-head-vol md-slider {
+  --md-slider-inactive-track-height: 4px;
+  --md-slider-active-track-height: 4px;
+  --md-slider-inactive-track-color: var(--music-surface-container-high);
+  --md-slider-active-track-color: var(--music-accent);
+  --md-slider-state-layer-size: 20px;
+  --md-slider-hover-state-layer-color: var(--music-accent);
+  --md-slider-hover-state-layer-opacity: 0.08;
+  --md-slider-pressed-state-layer-color: var(--music-accent);
+  --md-slider-pressed-state-layer-opacity: 0.12;
+}
+
+/* ---- 锁屏页音乐滑块 ---- */
+.ls-music-prog md-slider,
+.lockscreen-island-music md-slider {
+  --md-slider-inactive-track-height: 6px;
+  --md-slider-active-track-height: 6px;
+}
+
+/* ---- 设置页滑块容器（自动锁屏等） ---- */
+.admin-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scloud-space-1);
+  flex: 1;
+  max-width: 240px;
+}
+
+.admin-slider-value {
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: right;
+}

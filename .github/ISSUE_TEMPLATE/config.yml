@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 项目文档
+    url: https://github.com/onepotato/SCloud/blob/main/docs/README.md
+    about: 文档地图、部署与配置参考，多数问题可在这里找到答案
+  - name: 安全漏洞上报
+    url: https://github.com/onepotato/SCloud/blob/main/SECURITY.md
+    about: 安全漏洞请勿开 public issue，按 SECURITY.md 私密上报

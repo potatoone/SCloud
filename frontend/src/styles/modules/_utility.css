@@ -1,0 +1,73 @@
+/* ============================================================
+ * 加载/空状态
+ * ============================================================ */
+.loading-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+/* 自绘行内 spinner（替代 md-circular-progress，如目录树懒加载） */
+.x-spin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--md-sys-color-primary) 25%, transparent);
+  border-top-color: var(--md-sys-color-primary);
+  animation: x-spin-rotate 0.8s linear infinite;
+}
+@keyframes x-spin-rotate {
+  to { transform: rotate(360deg); }
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--scloud-space-4);
+  padding: 80px 0;
+  text-align: center;
+}
+
+/* empty-state 子元素样式（替代 ui.ts 中的 JS 内联样式） */
+.empty-state .scloud-icon {
+  font-size: var(--scloud-icon-3xl);
+  color: var(--md-sys-color-on-surface-variant);
+}
+.empty-state p {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ============================================================
+ * 工具类
+ * ============================================================ */
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.items-center { align-items: center; }
+.justify-center { justify-content: center; }
+.gap-2 { gap: var(--scloud-space-2); }
+.gap-4 { gap: var(--scloud-space-4); }
+.mt-4 { margin-top: var(--scloud-space-4); }
+.mb-4 { margin-bottom: var(--scloud-space-4); }
+.w-full { width: 100%; }
+/* 带 min-width:0 的弹性子项：flex:1 的子项默认 min-width:auto，
+   内容超长时会把容器撑破（长文件名/长 URL 尤其明显），故一并归零。 */
+.flex-1 { flex: 1; min-width: 0; }
+.text-center { text-align: center; }
+.hidden { display: none; }
+
+/* ============================================================
+ * 动画
+ * ============================================================ */
+@keyframes scloud-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.scloud-fade-in {
+  animation: scloud-fade-in 0.15s ease-out;
+}

@@ -1,0 +1,466 @@
+/* ============================================================
+ * 主区域布局 — 导航栏 + 工具栏 + 内容行
+ * 设计语言：清晰分区、柔和边界、统一间距节奏
+ * ============================================================ */
+.explorer-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+  background: var(--md-sys-color-surface);
+  container-type: inline-size;
+  container-name: explorermain;
+}
+
+.explorer-main.explorer-drag-active {
+  outline: 2px dashed var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+/* ============================================================
+ * 紧凑图标按钮 — 尺寸可控、图标绝对居中
+ * ============================================================ */
+.x-icon-btn {
+  --xib-size: 28px;
+  --xib-icon-size: 15px;
+  width: var(--xib-size);
+  height: var(--xib-size);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  color: var(--md-sys-color-on-surface-variant);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.x-icon-btn .scloud-icon {
+  font-size: var(--xib-icon-size);
+  line-height: 1;
+  display: block;
+}
+
+.x-icon-btn:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+  color: var(--md-sys-color-on-surface);
+}
+
+.x-icon-btn.active {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
+  color: var(--md-sys-color-primary);
+}
+
+/* 圆形变体 — 分页上下页箭头等：与打印预览 .spp-btn 同款圆形语言
+   （细描边 + 浅底的正圆，视觉分量比幽灵按钮重，暗示可点） */
+.x-icon-btn--round {
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 50%;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+}
+
+.x-icon-btn--round:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+}
+
+.x-icon-btn--round.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* ============================================================
+ * 导航栏 — 后退/前进/上一级 + 地址栏
+ * ============================================================ */
+.explorer-navbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 10px;
+  background: var(--md-sys-color-surface);
+  flex-shrink: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 30%, transparent);
+}
+
+.nav-btn {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.nav-btn:hover {
+  color: var(--md-sys-color-on-surface);
+}
+
+.nav-btn.disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* 地址栏容器 — 胶囊形 */
+.explorer-addressbar-wrapper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  background: var(--md-sys-color-surface-container);
+  border-radius: var(--scloud-radius-md);
+  padding: 0 6px;
+  height: 30px;
+  overflow: hidden;
+  margin-left: 4px;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+  border: 1px solid transparent;
+}
+
+.explorer-addressbar-wrapper:hover {
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 70%, var(--md-sys-color-outline-variant) 30%);
+  border-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent);
+}
+
+/* 地址栏内部 */
+.explorer-addressbar {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--scloud-text-sm);
+  padding: 0 4px;
+}
+
+.addr-segment {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.addr-seg-btn {
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  border-radius: var(--scloud-radius-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+  font-family: inherit;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.addr-seg-btn:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+  color: var(--md-sys-color-on-surface);
+}
+
+.addr-seg-btn.current {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+}
+
+/* 下拉箭头按钮 */
+.addr-seg-chevron {
+  background: none;
+  border: none;
+  padding: 2px;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  border-radius: var(--scloud-radius-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.addr-seg-chevron:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 15%, transparent);
+  color: var(--md-sys-color-primary);
+}
+
+.addr-separator {
+  font-size: 14px;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.35;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* 同级目录下拉浮层 */
+.addr-dropdown {
+  position: fixed;
+  background: var(--md-sys-color-surface-container);
+  border-radius: var(--scloud-radius-lg);
+  box-shadow: var(--scloud-shadow-lg);
+  padding: 6px;
+  z-index: 10000;
+  min-width: 220px;
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 30%, transparent);
+}
+
+.addr-dropdown-loading,
+.addr-dropdown-empty {
+  padding: 12px 16px;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+.addr-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  transition: background-color 0.1s ease;
+}
+
+.addr-dropdown-item:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+}
+
+.addr-dropdown-item-icon {
+  font-size: 16px;
+  color: var(--md-sys-color-primary);
+  flex-shrink: 0;
+}
+
+.addr-dropdown-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.addr-dropdown-item-chevron {
+  font-size: 14px;
+  flex-shrink: 0;
+  opacity: 0.4;
+}
+
+/* ============================================================
+ * 工具栏 — 命令按钮组
+ * ============================================================ */
+.explorer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 30%, transparent);
+  background: var(--md-sys-color-surface);
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+.explorer-toolbar::-webkit-scrollbar {
+  height: 0;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.toolbar-group-right {
+  margin-left: auto;
+}
+
+/* 带文字的工具栏按钮 */
+.toolbar-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  font-family: inherit;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.toolbar-btn:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+}
+
+.toolbar-btn:active {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+}
+
+.toolbar-btn .scloud-icon {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 15px;
+  line-height: 1;
+  transition: color 0.12s ease;
+}
+
+.toolbar-btn:hover .scloud-icon {
+  color: var(--md-sys-color-on-surface);
+}
+
+.toolbar-btn-chevron {
+  font-size: 14px;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-left: -2px;
+}
+
+.dropdown-item-check-icon {
+  font-size: 16px;
+  min-width: 16px;
+  flex-shrink: 0;
+}
+
+.dropdown-item .scloud-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+/* 工具栏图标按钮 */
+.toolbar-btn.disabled,
+.x-icon-btn.disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* 工具栏分隔线 */
+.toolbar-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--md-sys-color-outline-variant);
+  margin: 0 4px;
+  flex-shrink: 0;
+  opacity: 0.5;
+}
+
+/* 工具栏下拉浮层 */
+.toolbar-dropdown {
+  position: fixed;
+  background: var(--md-sys-color-surface-container);
+  border-radius: var(--scloud-radius-lg);
+  box-shadow: var(--scloud-shadow-lg);
+  padding: 6px;
+  z-index: 10000;
+  min-width: 200px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 30%, transparent);
+}
+
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface);
+  transition: background-color 0.1s ease;
+}
+
+.dropdown-item:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+}
+
+.dropdown-item.checked {
+  color: var(--md-sys-color-primary);
+  font-weight: 500;
+}
+
+.dropdown-separator {
+  height: 1px;
+  background: var(--md-sys-color-outline-variant);
+  margin: 4px 0;
+  opacity: 0.5;
+}
+
+/* ============================================================
+ * 内容行 — 文件列表 + 详情面板容器
+ * ============================================================ */
+.explorer-content-row {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+  position: relative;
+}
+
+/* ============================================================
+ * 主区域容器查询响应式
+ * 断点基于 .explorer-main 实际宽度，窗口缩放/内嵌窗口均正确。
+ * ============================================================ */
+
+/* 窄容器：工具栏文字按钮收起为纯图标 */
+@container explorermain (max-width: 760px) {
+  .toolbar-btn {
+    width: 28px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  /* 文字收起时连同下拉箭头一起隐藏，与纯图标按钮等宽 */
+  .toolbar-btn > span,
+  .toolbar-btn > .scloud-icon:not(:first-child),
+  .toolbar-btn-chevron {
+    display: none;
+  }
+}
+
+/* 更窄：隐藏次要操作（下载/分享/压缩，右键菜单中仍可用） */
+@container explorermain (max-width: 620px) {
+  .toolbar-optional {
+    display: none;
+  }
+}
+
+/* 窄容器：详情面板浮层化 — 覆盖在文件列表之上，开关按钮保持可用。
+   显隐仍由切换逻辑的内联 display 控制，这里只改定位。 */
+@container explorermain (max-width: 880px) {
+  .explorer-details-panel {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: min(280px, 72%);
+    z-index: 30;
+    border-left: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent);
+    box-shadow: none;
+  }
+}
+
+/* 导航栏：窄容器收紧 */
+@container explorermain (max-width: 520px) {
+  .explorer-navbar {
+    padding: 6px 8px;
+    gap: 2px;
+  }
+
+  .explorer-addressbar-wrapper {
+    height: 28px;
+    margin-left: 2px;
+  }
+
+  .addr-seg-btn {
+    max-width: 120px;
+    padding: 3px 4px;
+  }
+}

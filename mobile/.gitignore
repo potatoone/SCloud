@@ -1,0 +1,31 @@
+# Gradle
+.gradle/
+build/
+local.properties
+.kotlin/
+.cxx/
+.externalNativeBuild/
+output-metadata.json
+
+# 模块级构建产物
+*/build/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.navigation/
+
+# 打包产物（不得入库）
+*.apk
+*.aab
+
+# 发布签名凭据（R8 P3-6：不得入库）
+keystore.properties
+*.keystore
+*.jks
+
+# 残留的旧 Capacitor/TS 工程（替换技术栈后遗留，确认无用后可整目录删除并移除本段）
+legacy-tmp/

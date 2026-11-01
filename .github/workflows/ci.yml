@@ -1,0 +1,448 @@
+name: CI
+
+# SCloud 质量门禁。
+#
+# 本仓库此前**没有任何 CI**(无 .github/workflows、无 Makefile、无 pre-commit),
+# 于是 `go build/vet/test`、`tsc --noEmit`、`vite build` 全部依赖开发者自觉执行。
+# R7 审计发现 4 个 P1 中有 3 个都能被一条针对性单测挡下 —— 本工作流就是把这些
+# 门禁固定下来的最小集合:不做覆盖率强制,只保证"不退化"。
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+# 同一分支上的多次推送只保留最新一次运行,避免排队浪费
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Go)
+    runs-on: ubuntu-latest
+
+    # Redis 不是"可选装饰":cache 包里一批用例(条件写、衰减计数、并发自增)
+    # 连不上 Redis 就**直接跳过**,CI 会显示全绿而实际什么都没测。
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - name: gofmt check
+        working-directory: backend
+        run: |
+          unformatted=$(gofmt -l . 2>/dev/null || true)
+          if [ -n "$unformatted" ]; then
+            echo "以下文件未 gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go build
+        working-directory: backend
+        run: go build ./...
+
+      - name: go vet
+        working-directory: backend
+        run: go vet ./...
+
+      - name: go test
+        working-directory: backend
+        env:
+          # 配置加载需要 JWT 密钥与存储主密钥;CI 里用固定占位值即可,
+          # 这些值只用于单测,不接触任何真实数据。
+          SCLOUD_AUTH_JWT_SECRET: ci-only-not-a-real-secret-0123456789abcdef
+          SCLOUD_STORAGE_MASTER_KEY: ci-only-not-a-real-key-0123456789abcdef
+          # 指向上面的 redis service;缺省时 cache 用例会静默 skip
+          SCLOUD_REDIS_ADDR: localhost:6379
+        # 不加 -race:该 flag 需要 cgo(C 工具链),会拖慢主门禁;-race 由下面
+        # 独立的 race job 承担(见文件末尾)。
+        run: go test ./... -count=1
+
+  # race:竞态检测(CGO + -race),**阻塞门禁**。
+  #
+  # 独立 job 的原因:-race 需要 cgo,而主 backend job 用默认 CGO_ENABLED=0
+  # (保持构建可复现);两者不能混在同一个 job 里。
+  #
+  # 转正(去掉 continue-on-error)的依据,以及"跑绿了到底说明什么":
+  #   - 此前它是影子 job,因为从未在 CI 上跑过,直接设成红线等于上线一条
+  #     没验证过的门禁。现在它跑的内容与 backend job 完全一致(同一批用例),
+  #     唯一差别是编译器插入了竞态检测 —— 用例本身不绿,race 就不可能绿。
+  #   - **必须配 Redis**:cache 包的条件写 / 衰减计数 / 并发自增用例连不上
+  #     Redis 会直接 skip。此前全仓只有 `pkg/id` 一条并发用例,-race 能覆盖的
+  #     面很窄;本轮补了 redis_concurrency_test.go,但没有 Redis 时它同样 skip,
+  #     这个 job 跑绿就是空绿。
+  #   - 若哪天它真的报竞态:那是**真缺陷**,按缺陷修,不要把这个 job 关回影子
+  #     模式 —— 那只会让竞态换个地方继续藏着。
+  #
+  # 本地复现:-race 需要 C 工具链(gcc/clang),且 Go 的竞态运行时**不支持
+  # Windows**(GOROOT 里没有 race_windows_*.syso)。Windows 开发者请在 WSL /
+  # Linux 下跑 `CGO_ENABLED=1 go test ./... -race -count=1`。
+  race:
+    name: Backend race detector
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: go test -race
+        working-directory: backend
+        env:
+          CGO_ENABLED: '1'
+          SCLOUD_AUTH_JWT_SECRET: ci-only-not-a-real-secret-0123456789abcdef
+          SCLOUD_STORAGE_MASTER_KEY: ci-only-not-a-real-key-0123456789abcdef
+          SCLOUD_REDIS_ADDR: localhost:6379
+        run: go test ./... -race -count=1
+
+  frontend:
+    name: Frontend (TS/Vite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm 必须显式安装:ubuntu-latest 不预装 pnpm,而 package.json 无
+      # packageManager 字段、工作流也未装 —— 此前的 frontend job 在第一步
+      # `pnpm install` 就 command not found,tsc / vite build / eslint 三个
+      # 门禁从未真正执行过(R8 P2-4)。现在 package.json 已固定
+      # packageManager(pnpm@11.22.0),这里显式装同一版本。
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: pnpm install
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: tsc --noEmit
+        working-directory: frontend
+        run: pnpm exec tsc --noEmit
+
+      - name: vitest run
+        working-directory: frontend
+        run: pnpm test
+
+      - name: vite build
+        working-directory: frontend
+        run: pnpm build
+
+      # lint 脚本自带 --max-warnings 0(见 package.json):当前 0 error /
+      # 0 warning。旧注释里"121 warning 只卡 error"的描述已过期 ——
+      # --quiet 保留(与脚本语义一致),真正卡线的是脚本内的 max-warnings。
+      - name: eslint (errors only)
+        working-directory: frontend
+        run: pnpm lint --quiet
+
+  office:
+    name: Office collab service (TS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: npm install
+        working-directory: office
+        run: npm install --no-fund --no-audit
+
+      - name: tsc --noEmit
+        working-directory: office
+        run: npx tsc --noEmit
+
+  # 协作集成套件:真实后端 + 真实 office + 真实 y-websocket 客户端。
+  #
+  # 为什么值得单独开一个 job:frontend/tests/collab 是全仓**唯一**跑真实协议的
+  # 用例集(票据签发、viewer 拒写、席位仲裁、快照回填、播种仲裁 K23),
+  # 它抓到过的缺陷(未补发 syncStep2、isCollabExt 未归一化)都是纯单测与
+  # tsc 永远测不出来的。此前它只能靠开发者手动起栈后本地跑 —— 等于没有门禁。
+  #
+  # 编排要点:
+  #   - postgres / redis 用 service container(与 backend job 的纯单测不同,
+  #     这里必须真的能连库、能上传文件);
+  #   - office 与后端必须**同密钥**(SCLOUD_OFFICE_SECRET),否则票据校验失败;
+  #   - SCLOUD_OFFICE_MAX_UPGRADES_PER_MIN 调高:整套用例在一分钟内开的 WS 数
+  #     会超过默认 120,否则表现为随机的 `close code=-1`(曾误判为产品缺陷);
+  #   - VITE_DIRECT_API_URL 必须给:swd-poison 用例 import 的是**生产** startCollab,
+  #     靠它让 client.ts 走绝对地址(否则 node 里加载期访问 window 直接崩)。
+  collab:
+    name: Collab integration (live backend + office)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: scloud
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      # 仅用于 CI 的固定占位值,不接触任何真实数据
+      SCLOUD_AUTH_JWT_SECRET: ci-only-not-a-real-secret-0123456789abcdef
+      SCLOUD_STORAGE_MASTER_KEY: ci-only-not-a-real-key-0123456789abcdef
+      SCLOUD_OFFICE_SECRET: ci-only-not-a-real-office-secret-0123456789abcdef
+      SCLOUD_DB_DSN: postgres://postgres:postgres@localhost:5432/scloud?sslmode=disable
+      SCLOUD_REDIS_ADDR: localhost:6379
+      SCLOUD_OFFICE_BASE_URL: http://localhost:8200
+      SCLOUD_OFFICE_BACKEND: http://localhost:8080
+      # 整套用例的开连次数远超默认 120/min,调高以免 429 被误读成连接缺陷
+      SCLOUD_OFFICE_MAX_UPGRADES_PER_MIN: '2000'
+      # 关掉依赖外部服务的可选组件(CI 里没有 Meilisearch / 独立 daemon)
+      SCLOUD_INDEXER_ENABLED: 'false'
+      SCLOUD_SCANNER_ENABLED: 'false'
+      SCLOUD_STATS_ENABLED: 'false'
+      # 让 swd-poison(import 生产 startCollab)在 node 下走绝对地址
+      VITE_DIRECT_API_URL: http://localhost:8080/api/v1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - name: build backend
+        working-directory: backend
+        run: go build -o bin/scloud ./cmd/scloud
+
+      - name: migrate
+        working-directory: backend
+        run: ./bin/scloud migrate up
+
+      - name: start backend
+        working-directory: backend
+        run: |
+          ./bin/scloud > /tmp/scloud-backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/health > /dev/null; then echo "backend ready"; exit 0; fi
+            sleep 1
+          done
+          echo "backend did not become ready"; cat /tmp/scloud-backend.log; exit 1
+
+      - name: seed collab test accounts
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          # 口令必须与 tests/collab/helpers/harness.ts 的 USER_A/B/C 完全一致,
+          # 且各不相同(三端是三个账号,不是一个账号开三个连接)
+          ./bin/scloud create-admin --username collab_a --password CollabTest1A --email a@example.invalid
+          ./bin/scloud create-admin --username collab_b --password CollabTest2B --email b@example.invalid
+          ./bin/scloud create-admin --username collab_c --password CollabTest3C --email c@example.invalid
+          # collab_c 必须是**普通用户**:permission_service 对 admin 绕过全部 ACL,
+          # 管理员之间协作测不出 403 / viewer 场景(docs/testing/collab.md)
+          TOKEN=$(curl -fsS -X POST http://localhost:8080/api/v1/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"collab_a","password":"CollabTest1A"}' | jq -r .data.accessToken)
+          # 注意筛选参数是 q(不是 keyword):用错会被静默忽略,目标用户不在首页时取不到 id
+          CID=$(curl -fsS "http://localhost:8080/api/v1/admin/users?page=1&pageSize=50&q=collab_c" \
+            -H "Authorization: Bearer $TOKEN" | jq -r '.data.items[0].id')
+          curl -fsS -X PATCH "http://localhost:8080/api/v1/admin/users/$CID" \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            -d '{"role":"user"}'
+          echo "collab_c demoted (id=$CID)"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: pnpm install (frontend)
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: npm install (office)
+        working-directory: office
+        run: npm install --no-fund --no-audit
+
+      - name: start office
+        working-directory: office
+        run: |
+          npx tsx src/main.ts > /tmp/scloud-office.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8200/health > /dev/null; then echo "office ready"; exit 0; fi
+            sleep 1
+          done
+          echo "office did not become ready"; cat /tmp/scloud-office.log; exit 1
+
+      # CG-01 必须在没有 VITE_DIRECT_API_URL 的环境里跑:job 级变量会短路
+      # client.ts 的 window 分支,让这条回归变成「空绿」。
+      - name: CG-01 node-import guard
+        working-directory: frontend
+        env:
+          VITE_DIRECT_API_URL: ''
+        run: pnpm exec vitest run --config vitest.collab.config.ts tests/collab/client-node-import.test.ts
+
+      - name: collab suite
+        working-directory: frontend
+        run: pnpm test:collab
+
+      - name: dump service logs
+        if: failure()
+        run: |
+          echo '---- backend ----'; tail -n 60 /tmp/scloud-backend.log || true
+          echo '---- office ----'; tail -n 60 /tmp/scloud-office.log || true
+
+  ui-e2e:
+    name: UI data closure (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: scloud
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      # 仅用于 CI 的固定占位值,不接触任何真实数据
+      SCLOUD_AUTH_JWT_SECRET: ci-only-not-a-real-secret-0123456789abcdef
+      SCLOUD_STORAGE_MASTER_KEY: ci-only-not-a-real-key-0123456789abcdef
+      SCLOUD_OFFICE_SECRET: ci-only-not-a-real-office-secret-0123456789abcdef
+      SCLOUD_DB_DSN: postgres://postgres:postgres@localhost:5432/scloud?sslmode=disable
+      SCLOUD_REDIS_ADDR: localhost:6379
+      SCLOUD_INDEXER_ENABLED: 'false'
+      SCLOUD_SCANNER_ENABLED: 'false'
+      SCLOUD_STATS_ENABLED: 'false'
+      SCLOUD_E2E_ADMIN_USER: e2eadmin
+      SCLOUD_E2E_ADMIN_PASS: ${{ secrets.SCLOUD_E2E_ADMIN_PASS || 'E2eTest12345' }}
+      SCLOUD_E2E_API_BASE: http://localhost:8080
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: build backend
+        working-directory: backend
+        run: go build -o bin/scloud ./cmd/scloud
+
+      - name: migrate and start backend
+        working-directory: backend
+        run: |
+          ./bin/scloud migrate up
+          ./bin/scloud > /tmp/scloud-ui-backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/health > /dev/null; then echo "backend ready"; exit 0; fi
+            sleep 1
+          done
+          echo "backend did not become ready"; cat /tmp/scloud-ui-backend.log; exit 1
+
+      - name: seed e2e admin
+        working-directory: backend
+        run: ./bin/scloud create-admin --username "$SCLOUD_E2E_ADMIN_USER" --password "$SCLOUD_E2E_ADMIN_PASS" --email e2e@example.invalid
+
+      - name: pnpm install (frontend)
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: start frontend
+        working-directory: frontend
+        run: |
+          pnpm dev --host 127.0.0.1 --port 3000 > /tmp/scloud-ui-frontend.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/ > /dev/null; then echo "frontend ready"; exit 0; fi
+            sleep 1
+          done
+          echo "frontend did not become ready"; cat /tmp/scloud-ui-frontend.log; exit 1
+
+      - name: verify chrome
+        run: google-chrome --version
+
+      - name: UI data closure suite
+        working-directory: frontend
+        run: pnpm exec playwright test --config tests/e2e/playwright.config.ts tests/e2e/ui-data-closure.spec.ts --reporter=line
+
+      - name: dump service logs
+        if: failure()
+        run: |
+          echo '---- backend ----'; tail -n 60 /tmp/scloud-ui-backend.log || true
+          echo '---- frontend ----'; tail -n 60 /tmp/scloud-ui-frontend.log || true

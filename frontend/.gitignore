@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+out/
+.next/
+.vite/
+.turbo/
+
+# TypeScript incremental build cache
+*.tsbuildinfo
+
+# Test / coverage output
+coverage/
+*.lcov
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# Bundle analysis output
+stats.html
+
+# 一次性排障脚本（下划线开头，与仓库根的 _e2e/ 同惯例）
+_*.mjs
+
+# Environment variables (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary / backup files
+*.new
+*.bak
+*.tmp
+*.old
+*.orig
+*.log

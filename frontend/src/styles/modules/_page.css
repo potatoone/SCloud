@@ -1,0 +1,154 @@
+/* ============================================================
+ * 页面布局
+ * ============================================================ */
+/* 这些页面都渲染在桌面窗口里：窗口标题栏已经提供了顶部留白，
+   页内不再需要浏览器全页时代的 64px 顶距 —— 那会让首屏少显示
+   约 3 行列表，且窗口越小浪费占比越大。16px 与侧/底 padding 同级。 */
+.page {
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--scloud-space-4) var(--scloud-page-padding) var(--scloud-page-padding);
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--scloud-space-4);
+}
+
+/* 「共享给我」页筛选控件的宽度档位：xTextField / 日期字段是通用组件，
+   各自的宽度由使用方决定（原先写在 shared.ts 的内联样式里）。 */
+.share-filter-keyword {
+  min-width: 200px;
+}
+.share-filter-date {
+  min-width: 150px;
+}
+
+/* 窗口页标题用区段级字号（18px）：24px 的全页标题在 600~900px 宽的
+   窗口里视觉占比过大，且信息层级上窗口标题栏已表明所在页面。 */
+.page-title {
+  font-size: var(--scloud-text-xl);
+  font-weight: 600;
+  margin: 0;
+}
+
+.page-subtitle {
+  font-size: var(--scloud-text-md);
+  color: var(--md-sys-color-on-surface-variant);
+  margin-top: var(--scloud-space-1);
+}
+
+/* ============================================================
+ * 文件网格
+ * ============================================================ */
+.file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--scloud-space-4);
+  padding: var(--scloud-space-3);
+}
+
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding: var(--scloud-space-3);
+  border-radius: var(--scloud-radius-lg);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.file-item:hover {
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.file-item.active {
+  background-color: var(--md-sys-color-secondary-container);
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding: var(--scloud-space-3) var(--scloud-space-4);
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.file-row:hover {
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.file-row.active {
+  background-color: var(--md-sys-color-secondary-container);
+}
+
+/* 页头右上角危险操作按钮（如清空回收站） */
+.x-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 40%, transparent);
+  border-radius: var(--scloud-radius-md);
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-error);
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+  white-space: nowrap;
+}
+
+.x-btn-danger .scloud-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.x-btn-danger:hover {
+  background: color-mix(in srgb, var(--md-sys-color-error) 8%, transparent);
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 65%, transparent);
+}
+
+.x-btn-danger:active {
+  background: color-mix(in srgb, var(--md-sys-color-error) 14%, transparent);
+}
+
+/* 紧凑主色按钮（属性弹窗确认等） */
+.x-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--scloud-radius-md);
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--scloud-text-sm);
+  font-weight: 500;
+  transition: filter 0.12s ease, box-shadow 0.12s ease;
+  white-space: nowrap;
+}
+
+/* 图标压到 14px：.scloud-icon 文档级默认 24px，不压会撑高按钮、挤占文字 */
+.x-btn-primary .scloud-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.x-btn-primary:hover {
+  filter: brightness(1.08);
+  box-shadow: var(--scloud-shadow-sm);
+}
+
+.x-btn-primary:active {
+  filter: brightness(0.95);
+}

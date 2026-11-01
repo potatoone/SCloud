@@ -1,0 +1,244 @@
+/* ============================================================
+ * User Panel — 用户下拉浮层面板
+ * 风格与 scloud-theme-panel / scloud-app-menu 统一
+ * ============================================================ */
+
+.scloud-user-panel {
+  position: fixed;
+  width: 280px;
+  max-width: 90vw;
+  /* 高度自适应内容 + 上限，与主题面板一致：竖排时底边锚定，
+     内容过高也不会顶出屏幕（超出滚动） */
+  height: fit-content;
+  max-height: 80vh;
+  overflow-y: auto;
+  /* 浮层统一底色：不透明 container-low，比边框的 surface 差一档以便区分 */
+  background: var(--md-sys-color-surface-container-low);
+  border-radius: var(--scloud-radius-xl);
+  box-shadow: none;
+  z-index: 10001;
+  padding: var(--scloud-space-3);
+  animation: var(--scloud-panel-in, scloud-fade-in 0.12s ease-out);
+  user-select: none;
+}
+
+.scloud-user-panel.hidden {
+  display: none;
+}
+
+/* ---- 用户信息头 ---- */
+.scloud-user-panel-header {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding: var(--scloud-space-2) var(--scloud-space-2) var(--scloud-space-3);
+}
+
+.scloud-user-panel-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-size: var(--scloud-text-lg);
+  font-weight: 600;
+}
+
+.scloud-user-panel-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.scloud-user-panel-name {
+  font-size: var(--scloud-text-md);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scloud-user-panel-email {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 配额进度条 ---- */
+.scloud-user-panel-quota {
+  padding: 0 var(--scloud-space-2) var(--scloud-space-2);
+}
+
+.scloud-user-panel-quota-label {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  margin-bottom: var(--scloud-space-1);
+}
+
+.scloud-user-panel-quota-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--md-sys-color-surface-container-highest);
+  overflow: hidden;
+}
+
+.scloud-user-panel-quota-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--md-sys-color-primary);
+  transition: width 0.3s ease;
+}
+
+.scloud-user-panel-quota-fill.danger {
+  background: var(--md-sys-color-error);
+}
+
+/* ---- 分隔线 ---- */
+.scloud-user-panel-divider {
+  height: 1px;
+  margin: var(--scloud-space-1) 0;
+  background: var(--md-sys-color-outline-variant);
+}
+
+/* ---- 菜单项 ---- */
+.scloud-user-panel-item {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding: 0 var(--scloud-space-2);
+  height: 40px;
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--scloud-text-md);
+  transition: background-color 0.12s ease;
+}
+
+.scloud-user-panel-item:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+}
+
+.scloud-user-panel-item:active {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+}
+
+.scloud-user-panel-item.danger {
+  color: var(--md-sys-color-error);
+}
+
+.scloud-user-panel-item.danger:hover {
+  background: color-mix(in srgb, var(--md-sys-color-error) 8%, transparent);
+}
+
+.scloud-user-panel-item.danger:active {
+  background: color-mix(in srgb, var(--md-sys-color-error) 12%, transparent);
+}
+
+.scloud-user-panel-item-icon {
+  font-size: var(--scloud-icon-md);
+  color: var(--md-sys-color-on-surface-variant);
+  width: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.scloud-user-panel-item.danger .scloud-user-panel-item-icon {
+  color: var(--md-sys-color-error);
+}
+
+.scloud-user-panel-item-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scloud-user-panel-item-trailing {
+  font-size: var(--scloud-text-xs);
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.7;
+}
+
+.scloud-user-panel-item-arrow {
+  font-size: var(--scloud-icon-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+
+.scloud-user-panel-item-arrow.rotated {
+  transform: rotate(180deg);
+}
+
+/* ---- 语言切换区域 ---- */
+/* 面板高度延伸动画：grid-template-rows 0fr → 1fr（与主题面板折叠区同一套方案）。
+   高度过渡时长与内容高度精确匹配，不会出现 max-height 上限远大于内容时的
+   「展开很快、末尾停滞」；内层负责裁剪与内边距，折叠时高度归零无残留 */
+.scloud-user-panel-lang-section .scloud-user-panel-lang-list {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.2, 0.9, 0.1, 1);
+}
+
+.scloud-user-panel-lang-section.expanded .scloud-user-panel-lang-list {
+  grid-template-rows: 1fr;
+}
+
+.scloud-user-panel-lang-inner {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* 折叠时 padding 归零（否则高度 0 仍有 8px 残留空隙），
+     与高度延伸同步过渡 */
+  padding: 0;
+  opacity: 0;
+  transition: opacity 0.2s ease,
+              padding 0.28s cubic-bezier(0.2, 0.9, 0.1, 1);
+}
+
+.scloud-user-panel-lang-section.expanded .scloud-user-panel-lang-inner {
+  opacity: 1;
+  padding: var(--scloud-space-1) 0;
+}
+
+.scloud-user-panel-lang-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--scloud-space-2) 0 var(--scloud-space-6);
+  height: 36px;
+  border-radius: var(--scloud-radius-md);
+  cursor: pointer;
+  font-size: var(--scloud-text-sm);
+  color: var(--md-sys-color-on-surface-variant);
+  transition: background-color 0.12s ease;
+}
+
+.scloud-user-panel-lang-item:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+}
+
+.scloud-user-panel-lang-item.active {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 500;
+}
+
+.scloud-user-panel-lang-check {
+  font-size: var(--scloud-icon-sm);
+  color: var(--md-sys-color-primary);
+}
+
+

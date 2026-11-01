@@ -1,0 +1,19 @@
+{
+  // 更严的类型档位 —— **当前不作为默认门禁**，仅用于度量技术债与增量改造。
+  //
+  // 这三项目前都还有存量告警（见下），一次性开启会让 type-check 直接不可用、
+  // 进而被整体放弃，所以单列出来：改造一个模块就在这里跑一次，逐步清零。
+  //   - noUncheckedIndexedAccess        137 处：数组 / Record 下标访问未判空
+  //   - exactOptionalPropertyTypes      131 处：可选属性与 undefined 混用
+  //   - noPropertyAccessFromIndexSignature 305 处：索引签名用点号访问
+  //
+  // 用法：node node_modules/typescript/bin/tsc -p tsconfig.strict.json --noEmit
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules", "dist", "tests/e2e"]
+}

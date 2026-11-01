@@ -1,0 +1,43 @@
+/* ============================================================
+ * 上传面板
+ * ============================================================ */
+.upload-panel {
+  position: fixed;
+  bottom: 0;
+  right: var(--scloud-space-6);
+  width: 400px;
+  max-width: 90vw;
+  max-height: 400px;
+  background: var(--md-sys-color-surface-container);
+  border-radius: var(--scloud-radius-xl) var(--scloud-radius-xl) 0 0;
+  box-shadow: var(--md-sys-elevation-level2);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+}
+
+.upload-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--scloud-space-3) var(--scloud-space-4);
+  border-bottom: 1px solid var(--md-sys-color-surface-container-highest);
+}
+
+.upload-panel-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--scloud-space-2);
+}
+
+.upload-task-item {
+  display: flex;
+  align-items: center;
+  gap: var(--scloud-space-3);
+  padding: var(--scloud-space-2) var(--scloud-space-3);
+  border-radius: var(--scloud-radius-md);
+}
+
+.upload-task-item:hover {
+  background-color: var(--md-sys-color-surface-container-high);
+}
