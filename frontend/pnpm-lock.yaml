@@ -41,6 +41,12 @@ importers:
       '@lezer/markdown':
         specifier: ^1.7.2
         version: 1.7.2
+      '@lit-labs/ssr-dom-shim':
+        specifier: ^1.6.0
+        version: 1.6.0
+      '@lit/reactive-element':
+        specifier: ^2.1.2
+        version: 2.1.2
       '@material/material-color-utilities':
         specifier: ^0.4.0
         version: 0.4.0
@@ -60,6 +66,12 @@ importers:
         specifier: ^0.2.94
         version: 0.2.117
       lit:
+        specifier: ^3.3.3
+        version: 3.3.3
+      lit-element:
+        specifier: ^4.2.2
+        version: 4.2.2
+      lit-html:
         specifier: ^3.3.3
         version: 3.3.3
       markdown-it:
