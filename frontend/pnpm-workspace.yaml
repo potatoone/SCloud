@@ -1,9 +1,17 @@
+# pnpm v10+ 的构建脚本白名单（package.json 的 "pnpm" 字段已不再读取）。
+#
+# `allowBuilds` 必须是布尔值：pnpm 11 遇到非布尔值会当作「未声明」，
+# 于是 esbuild / leveldown 的构建脚本被忽略并直接以
+#   [ERR_PNPM_IGNORED_BUILDS] ...
+# 退出码 1 结束安装（CI 上表现为 `pnpm install` 失败）。
+# esbuild 需要下载平台二进制，leveldown 是原生模块（传递依赖引入），
+# protobufjs 需要生成代码，三者都必须放行。
 allowBuilds:
-  leveldown: set this to true or false
-  protobufjs: set this to true or false
-# pnpm v10+ 的设置迁到这里（package.json 的 "pnpm" 字段已不再读取）。
-# 允许运行构建脚本的依赖：esbuild（下载平台二进制校验）、
-# leveldown（原生模块编译，传递依赖引入）。
+  esbuild: true
+  leveldown: true
+  protobufjs: true
+
+# 兼容 pnpm 10（该版本读 onlyBuiltDependencies，尚不识别 allowBuilds）。
 onlyBuiltDependencies:
   - esbuild
   - leveldown

@@ -90,8 +90,25 @@ func TestMountPathForID_Custom(t *testing.T) {
 	}
 }
 
+// isolateEnv 清空当前进程的 SCLOUD_* 环境变量。
+//
+// Viper 默认把空字符串环境变量视为「未设置」,因此清空后配置文件的值才能生效。
+// CI 会给所有用例注入 SCLOUD_REDIS_ADDR / SCLOUD_AUTH_JWT_SECRET 等变量,
+// 不隔离的话「从 YAML 加载」这类断言会读到 CI 环境而不是临时文件。
+func isolateEnv(t *testing.T) {
+	t.Helper()
+	for _, kv := range os.Environ() {
+		key, _, ok := strings.Cut(kv, "=")
+		if ok && strings.HasPrefix(key, "SCLOUD_") {
+			t.Setenv(key, "")
+		}
+	}
+}
+
 // CFG-010: 从 YAML 文件加载
 func TestLoadFromYAML(t *testing.T) {
+	isolateEnv(t)
+
 	dir := t.TempDir()
 	yamlPath := filepath.Join(dir, "config.yaml")
 	yamlContent := `http:

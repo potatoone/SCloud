@@ -274,12 +274,12 @@ func (s *AuthService) VerifyAppPassword(ctx context.Context, username, password 
 						}
 						ro := len(parts) >= 3 && parts[2] == "true"
 						return &UserContext{
-						UserID:        user.ID,
-						Role:          user.Role,
-						ReadOnly:      ro,
-						PathPrefix:    strings.TrimSpace(current.PathPrefix),
-						AppPasswordID: apID,
-					}, nil
+							UserID:        user.ID,
+							Role:          user.Role,
+							ReadOnly:      ro,
+							PathPrefix:    strings.TrimSpace(current.PathPrefix),
+							AppPasswordID: apID,
+						}, nil
 					}
 				}
 				// 命中缓存但记录已撤销/已过期/格式异常:作废该缓存并落到下面的

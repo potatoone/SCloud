@@ -27,9 +27,9 @@ func TestPathAllowed(t *testing.T) {
 		{"/home/u/allowed", true},
 		{"/home/u/allowed/a.txt", true},
 		{"/home/u/allowed/sub/b.txt", true},
-		{"/home/u/allowed2/x", false},          // 前缀边界不能误放行
-		{"/home/u", false},                     // 父路径不属于限域
-		{"/home/u/allowed/../secret", false},  // Normalize 后越界
+		{"/home/u/allowed2/x", false},        // 前缀边界不能误放行
+		{"/home/u", false},                   // 父路径不属于限域
+		{"/home/u/allowed/../secret", false}, // Normalize 后越界
 		{"/home/v/allowed", false},
 		{"/", false},
 	}
