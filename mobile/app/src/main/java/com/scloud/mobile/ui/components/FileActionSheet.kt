@@ -41,7 +41,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
@@ -332,6 +335,16 @@ fun FileActionHost(
         contract = ActivityResultContracts.RequestPermission(),
     ) { _ -> /* 结果不影响下载流程 */ }
 
+    // API 26-28 写公共下载目录需 WRITE_EXTERNAL_STORAGE；拒绝也继续（回退应用私有目录）
+    var pendingDownload by remember { mutableStateOf<FileNode?>(null) }
+    val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        val waiting = pendingDownload
+        pendingDownload = null
+        if (waiting != null) onDownload?.invoke(waiting)
+    }
+
     /**
      * 触发下载前申请通知权限（Android 13+）。
      * 未授予时下载照常完成，只是不显示进度通知。
@@ -375,7 +388,19 @@ fun FileActionHost(
                             val handler = onDownload
                             if (handler != null) {
                                 requestNotificationPermissionIfNeeded()
-                                handler(target)
+                                val needsLegacyStorage = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                if (needsLegacyStorage) {
+                                    pendingDownload = target
+                                    legacyStoragePermissionLauncher.launch(
+                                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                    )
+                                } else {
+                                    handler(target)
+                                }
                                 onDismiss()
                             } else {
                                 onMessage("下载功能开发中")

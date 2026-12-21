@@ -31,7 +31,7 @@
 - [ ] **可信代理网段已填**（若使用反代）：`SCLOUD_TRUSTED_PROXIES` 非空，且 `http.trust_proxy=true`。
 - [ ] **限域/权限回归**：`node scripts/verify/verify-core.mjs` 全 PASS（或等价的生产烟测）。
 - [ ] **备份已演练一次恢复**：从备份恢复到一个临时库/目录，确认能启动并读到文件。
-- [ ] **监控可用**：`/health` 200；关键 daemon 离线时按 `critical_daemons` 配置返回 503。
+- [ ] **监控可用**：`/health` 200；关键 daemon（`cmd/scloud/main.go` 硬编码 `CriticalDaemons = scanner / indexer / stats`）已启用却离线时返回 503 + `status=degraded`。
 
 ---
 

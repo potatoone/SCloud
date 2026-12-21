@@ -11,7 +11,7 @@
 | UI | `@material/web` 2.5 + Lit 3.3 | Material 3 语义色；图标用 remixicon；字体走本地 `@fontsource/roboto` |
 | 路由 | 自研 `core/router.ts` | History API，支持 `/files/*path`、`:param` 转正则、页面清理栈 |
 | 状态 | 自研 `core/store.ts` | `createStore`/`createPersistedStore`；浅比较去重 + 1s 节流落盘 |
-| 上传 | 自研 `lib/upload/*` | 分片 5MB（`lib/constants.ts`）、SHA-256 哈希、重试 2 次、OPFS 边下边写；下载分片为 2MB，勿混淆 |
+| 上传 | 自研 `lib/upload/*` | 分片 5MB（`lib/upload/constants.ts` 固定，不读取后端 `upload.chunk_size`）、SHA-256 哈希、并发 3、重试 3 次；下载分片为 2MB（OPFS/内存合并属于下载），勿混淆 |
 | i18n | 自研 `i18n/` | zh-CN / en-US 两套 locale JSON |
 | 安全 | CSP（`index.html` 用 `{{CSP}}` 占位，`vite.config.ts` 构建期注入） | `default-src 'self'`；`object-src 'none'`；`connect-src` 按部署动态拼装（含公开 URL 与 office 的 ws/http 源）；另有 `style-src 'unsafe-inline'`、`img-src data: blob: https:`、`frame-src 'self' https:` |
 
@@ -21,26 +21,26 @@
 |---|---|
 | `src/main.ts` | 入口：初始化 i18n/主题 → 安装 mock（如启用）→ 注册路由 → 路由守卫 → 启动锁屏/会话恢复 |
 | `src/core/` | `router`、`store`、`lifecycle`、`auto-lock`、`api`/`auth-api`/`files-api`（领域 API 组装） |
-| `src/lib/` | `api/*`（HTTP client 与各资源 API）、`upload/*`、`office/*`（自研 office 文档解析/序列化/协作）、`codemirror.ts`、`panel-layer.ts`、`pixel-snap.ts`、`css-safe.ts`、`utils`、`env`、`mock-mode` |
+| `src/lib/` | `api/*`（HTTP client 与各资源 API）、`upload/*`、`office/*`（自研 office 模型/容器/导入导出/公式）、`codemirror.ts`、`panel-layer.ts`、`pixel-snap.ts`、`css-safe.ts`、`utils`、`env`、`mock-mode` |
 | `src/stores/` | 11 个全局 store：auth/app/file/tree/ui/upload/music/i18n/system-settings/widget/clipboard |
-| `src/pages/` | 页面工厂（返回 `HTMLElement`）：`lockscreen`、`desktop`（+widgets）、`files`、`admin/`（**18** 个 `.ts`：16 个 section + common + admin-files）、`share-view`、`editor` 等 |
-| `src/components/` | 可复用组件：`md.ts`/`ui.ts`（组件封装）、`app-shell`、`window-manager`、`theme-panel`、`file/`、`topbar/`、`widgets/` |
+| `src/pages/` | 页面工厂（返回 `HTMLElement`）：`lockscreen`、`desktop`（+widgets）、`files`、`admin/`（**18** 个 `.ts`：16 个已渲染子页含 `admin-files` + `admin-common` + 未被引用的 `admin-widgets`）、`share-view`、`editor` 等 |
+| `src/components/` | 可复用组件：`md.ts`/`ui.ts`（组件封装）、`app-shell`、`window-manager`、`theme-panel`、`file/`、`topbar/`、`widgets/`、`office/`（三编辑器与协作）、`upload/`、`share/`、`music/`、`download/` |
 | `src/types/` | **冻结契约**：`permission.ts`（权限位）、`api.ts`（ApiResult/ApiError）、`share.ts`、`oauth.ts` |
 | `src/styles/` | `app.css` 汇总 `modules/*.css`；字体目录 |
-| `tests/`（项目根） | vitest 单测（`tests/unit/*.test.ts`）与 Playwright E2E（`tests/e2e/`） |
+| `tests/`（`frontend/tests/`） | vitest 单测（`tests/unit/*.test.ts`，27 个）、协作回归（`tests/collab/`，10 个）+ Playwright E2E（`tests/e2e/`，3 个 spec：smoke / seed-multitab / ui-data-closure）与 `tests/e2e/api/`（2 个 Node API spec） |
 
 ## 路由与页面
 
 | 路由 | 页面 | 说明 |
 |---|---|---|
-| `/login` `/register` `/setup` `/lockscreen` | 统一渲染锁屏页（按 mode 区分） | 公开页；未登录访问受保护路由会跳 `/login?redirect=` |
+| `/login` `/register` `/setup` `/lockscreen` | 统一渲染锁屏页（按 mode 区分） | 公开页；未登录访问受保护路由会跳 `/login?redirect=`；当前无 OAuth 登录按钮与"忘记密码"入口（`pages/login.ts` 未被路由引用） |
 | `/`、`/desktop`、`/files`、`/files/*path` | 桌面 / 文件浏览器 | 路由守卫在已登录但 Shell 未挂载时先 `ensureShell()` |
 | `/favorites` `/recent` `/trash` `/shared` `/shared-by-me` `/search` | 收藏/最近/回收站/共享/搜索 | |
 | `/granted` | 共享给我（被授予 ACL 的目录汇总） | |
 | `/my-team-spaces` | 我的团队空间 | |
-| `/profile` | 个人资料（含锁屏 PIN、应用密码、OAuth 绑定） | |
+| `/profile` | 个人资料（用户信息、改密、锁屏 PIN、应用密码、自动锁屏、语言；**尚未提供 OAuth 绑定 UI**） |
 | `/admin`、`/admin/*path` | 管理后台（**16** 个子页，含团队空间） | 见 [features/admin.md](../features/admin.md) |
-| `/editor/*path` | 文本/代码编辑器（**CodeMirror 6**；自研 office 格式另有专用编辑器，见 `lib/office/`） | |
+| `/editor/*path` | 文本/代码编辑器（**CodeMirror 6**）；自研 office 格式由 `components/office/{doc,sheet,slide}` 编辑器按扩展名分发 | |
 | `/share/:token` | 分享浏览页（免登录） | |
 | `/oauth/success` `/oauth/error` | OAuth 回调结果页 | |
 
@@ -58,14 +58,14 @@
 | 超时 | 默认 30s，`AbortSignal.any` 合并业务 signal |
 | 响应解包 | `{code,message,data}`；`code!==0` 抛 `ApiError`；204→undefined；非 JSON 抛带 httpStatus 的错误 |
 | 直连回退 | 仅 DEV 且同源代理模式下，网络级失败（非 AbortError）直连 `:8080` 重试一次 |
-| 分片上传 | 单请求 2MB、重试 2 次；优先 OPFS 边下边写，回退内存合并 |
+| 分片下载 | 单请求 2MB、重试 2 次；优先 OPFS 边下边写，回退内存合并（上传为固定 5MB 分片、重试 3 次，无 OPFS） |
 
 ## 主题、壁纸与 i18n
 
 - 主题：Material 3 语义色，支持深浅色与自定义主色；设置持久化在 `ui-store`/`system-settings-store`。
-- 壁纸：内置 `public/img/1.png`、`2.png`；Bing 每日壁纸经**后端代理** `/bing/wallpapers`（服务端缓存 6h，返回近 7 天）。
-  - 已知注意点：桌面壁纸在后端不可用时会降级直连第三方 `api.dujin.org`（内网部署会暴露请求到外网，见 [known-issues](../operations/known-issues.md)）。
-- i18n：`t(key, params)`；locale JSON 约 50KB/语言；切换即时生效。
+- 壁纸：内置为**纯色壁纸**（`SOLID_WALLPAPERS`，`lib/wallpaper.ts`；原 `public/img/1.png`、`2.png` 图片已移除）；Bing 每日壁纸经**后端代理** `/bing/wallpapers`（服务端缓存 6h，返回近 7 天）。
+  - 已知注意点：Bing 壁纸在后端不可用时**不直连第三方图源**，回退纯色壁纸（避免内网部署向外部站点泄露请求）。
+- i18n：`t(key, params)`；locale JSON 约 **82KB**/语言（`src/i18n/locales/{zh-CN,en-US}.json`）；切换即时生效。
 
 ## 构建与开发
 
@@ -203,12 +203,12 @@ styles/
 - **类型冻结契约**：`types/permission.ts`（Read=1/Write=2/Delete=4/Share=8/Upload=16/Download=32）、`types/api.ts` 等与后端 DTO/权限位一一对应，改动需双侧同步。
 - **XSS 约定**：用户数据一律走 DOM API（`textContent`/`createElement`），全仓无 `innerHTML` 拼接用户数据；`escapeHtml()`（`lib/utils.ts`）仅用于元素内容上下文，**不可用于属性值**（不转义引号）。
 - 组件文件 `kebab-case.ts`，导出 `createXxxPage()/createXxx()` 工厂函数；页面不直接 `fetch`，只经 `lib/api/*`。
-- CSP 由 `index.html` 的 `{{CSP}}` 占位 + `vite.config.ts` 构建期注入（`connect-src` 随公开 URL 与 office 端点动态生成）；后端 `internal/http/server.go` 另下发一份 CSP 响应头。两者都不含 `frame-ancestors`/report，生产反代可再补。
+- CSP 由 `index.html` 的 `{{CSP}}` 占位 + `vite.config.ts` 构建期注入（`connect-src` 随公开 URL 与 office 端点动态生成）；后端 `internal/http/server.go` 另下发一份 CSP 响应头，含 `frame-ancestors 'self'`（可由 `SCLOUD_CSP_FRAME_ANCESTORS` 覆盖）。
 - **样式约定**：详细的 CSS 架构与开发规范见 [开发约定](../development/conventions.md#前端样式规范）。
 
 ## 已知注意点
 
-- `pnpm lint` 可用且**阻断 warning**（0 error / 0 warning，见上表）；`@playwright/test` 已在 devDependencies，E2E 用 `pnpm test:e2e:ui`（配置在 `tests/e2e/playwright.config.ts`，`channel: 'chrome'` 复用系统 Chrome，不下载浏览器），`tests/e2e` 含 `smoke.spec.ts`、`seed-multitab.spec.ts` 与 `api/*.mjs`。
-- 协作链路的回归网目前是 `frontend/tests/collab/`（**9** 个用例文件，经 `helpers/harness.ts` 打 `/files/binary` 保存路径），改动自研文档保存逻辑后应优先跑这一套。
+- `pnpm lint` 可用且**阻断 warning**（0 error / 0 warning，见上表；`scloud/no-hardcoded-ui-text` 规则对部分文件覆盖不全，仍有少量硬编码中文属于已知缺口）；`@playwright/test` 已在 devDependencies，E2E 用 `pnpm test:e2e:ui`（配置在 `tests/e2e/playwright.config.ts`，`channel: 'chrome'` 复用系统 Chrome，不下载浏览器），`tests/e2e` 含 `smoke.spec.ts`、`seed-multitab.spec.ts`、`ui-data-closure.spec.ts` 与 `api/*.mjs`（`pnpm test:e2e` 是 API 运行器，不是 Playwright）。
+- 协作链路的回归网目前是 `frontend/tests/collab/`（**10** 个用例文件 + `helpers/harness.ts`，保存路径打 `/files/binary`），改动自研文档保存逻辑后应优先跑这一套。
 - `dist/` 属本地构建产物（已被忽略），勿手工编辑或直接分发未重建的旧产物。
 - 根目录的 `.env.local` 不会被 Vite 读取（envDir 为 `frontend/`）。

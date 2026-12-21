@@ -1175,11 +1175,20 @@ func (s *AdminService) AddUserToTeamSpace(ctx context.Context, userID, spaceID i
 		return err
 	}
 
+	// 写成员行前记录旧状态,失败时回滚 ACL,避免留下"有 ACL 无成员"的半状态。
+	prevPerms, prevErr := s.teamSpaceRepo.FindPermsByUserIDs(ctx, spaceID, []int64{userID})
+	prevPerm, existed := prevPerms[userID]
+
 	if err := s.teamSpaceDir.SetUserPerm(ctx, node.ID, userID, perm); err != nil {
 		return err
 	}
 	// SetMember 是 upsert:重复添加同一成员刷新掩码,而不是撞主键报 500。
 	if err := s.teamSpaceRepo.SetMember(ctx, userID, spaceID, perm); err != nil {
+		if prevErr == nil && existed {
+			_ = s.teamSpaceDir.SetUserPerm(ctx, node.ID, userID, prevPerm)
+		} else {
+			_ = s.teamSpaceDir.RemoveUserPerm(ctx, node.ID, userID)
+		}
 		return fmt.Errorf("admin: add user to team space failed: %w", err)
 	}
 

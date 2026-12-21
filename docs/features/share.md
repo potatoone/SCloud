@@ -21,7 +21,7 @@
 |---|---|
 | `POST /shares` | 创建分享：`path` + **必填 `remark`（1-100 字符）** + 可选 `password` / `expireAt` / `maxDownloads`；需对目标具备 `Share + Download` 权限（目录可分享） |
 | `GET /shares` | 我创建的分享列表；支持 `keyword`（备注/路径）/ `status` / `hasPassword` / `from` / `to` 筛选 |
-| `PATCH /shares/:id` | 更新备注/密码/过期时间/次数上限；**变更会吊销既有 verify session** |
+| `PATCH /shares/:id` | 更新备注/密码/过期时间/次数上限；**仅修改密码（`password` 非 null）时吊销既有 verify session** |
 | `DELETE /shares/:id` | 删除分享；同时吊销该分享的全部 verify session |
 | `GET /admin/shares` | **管理员**：全站分享列表，额外支持按 `owner`（用户名）/ `ownerId` 筛选 |
 
@@ -70,8 +70,8 @@ GET  /s/:token/list?path=     → 目录浏览(需 cookie session)
 GET  /s/:token/download?path=&as=  → 下载(需 cookie session)
 ```
 
-- **凭证只认 verify cookie**：`?password=` 查询参数通道已移除（避免密码进日志/Referer，并确保爆破面收敛在 `/verify`）。cookie 缺失/失效时返回空凭证，客户端应重新调 `/verify`。
-- 服务层 `VerifyAndGet`（list/download 使用）若遇到**无效 session**，会落回密码比对并**与 `/verify` 共用同一失败锁定计数**（即无效 session 的尝试同样计入 5 次/15 分钟）。
+- **凭证只认 verify cookie**：`?password=` 查询参数通道已移除（避免密码进日志/Referer，并确保爆破面收敛在 `/verify`）。cookie 缺失/失效时 handler 返回空凭证（提示需要密码，引导重新 `/verify`），该路径不计入失败；直接向服务层 `VerifyAndGet` 传入裸密码的路径会走密码比对并与 `/verify` 共用同一失败锁定计数。
+- **团队空间边界**：团队空间内节点禁止普通成员对外创建分享（admin 与空间属主除外）。
 
 ## 次数与过期
 

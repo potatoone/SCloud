@@ -9,14 +9,14 @@
 | 机制 | 结论 | 位置 |
 |---|---|---|
 | JWT | HS256；密钥只从 `SCLOUD_AUTH_JWT_SECRET` 注入（≥32B，配置文件值被忽略，启动强制校验） | `config/loader.go:64-66` |
-| refresh token | 32B `crypto/rand`；Redis 主存 + DB 审计；httpOnly cookie（Web）/ `X-Refresh-Token`（App） | `auth_service.go:301-341` |
-| 刷新轮转 | 每次刷新删旧建新；30s 宽限别名链（≤4 跳，要求 IP/UA 设备指纹一致）；同旧 token 重放 3 次吊销会话 | `auth_service.go:602-770` |
-| OAuth 登录 | state 存 Redis + HttpOnly 临时 cookie 绑定发起浏览器，回调常量时间比对后清除（防登录 CSRF / 会话固定） | `auth_handler.go`、`auth_service.go` |
-| 失败计数 | `cache.IncrWithTTL` 原子完成 INCR + 首次 EXPIRE，计数键必定带 TTL（防"永久锁定"） | `cache/redis.go`、`auth_service.go`、`share_service.go` |
-| 凭证日志脱敏 | token/会话 ID 只记 sha256 前 12 位指纹 | `auth_service.go:699-704` |
-| 密码 | bcrypt；强度 ≥8 位含大小写数字（注册/重置/CLI 共用） | `auth_service.go:245-268` |
-| 账号枚举 | 登录失败统一文案；忘记密码在邮件启用后对"不存在/未绑邮箱"静默成功 | `auth_service.go:1547-1590` |
-| 注册边界 | 默认关闭；注册用户固定 `user`（不产生 admin）；初始管理员走引导/CLI | `auth_service.go:463-516` |
+| refresh token | 32B `crypto/rand`；Redis 主存 + DB 审计；httpOnly cookie（Web）/ `X-Refresh-Token`（App） | `service/auth_session.go` |
+| 刷新轮转 | 每次刷新删旧建新；30s 宽限别名链（≤4 跳，要求 IP/UA 设备指纹一致）；同旧 token 重放 3 次吊销会话 | `service/auth_session.go` |
+| OAuth 登录 | state 存 Redis + HttpOnly 临时 cookie 绑定发起浏览器，回调常量时间比对后清除（防登录 CSRF / 会话固定） | `auth_handler.go`、`service/auth_oauth.go` |
+| 失败计数 | `cache.IncrWithTTL` 原子完成 INCR + 首次 EXPIRE，计数键必定带 TTL（防"永久锁定"） | `cache/redis.go`、`service/auth_lockout.go`、`service/share_service.go` |
+| 凭证日志脱敏 | token/会话 ID 只记 sha256 前 12 位指纹 | `service/auth_session.go` |
+| 密码 | bcrypt；强度 ≥8 位含大小写数字（注册/重置/CLI 共用） | `service/auth_password.go` |
+| 账号枚举 | 登录失败统一文案；忘记密码在邮件启用后对"不存在/未绑邮箱"静默成功；`forgot-password` 有 per-账号 60s + per-IP 30/h 节流 | `service/auth_password_reset.go` |
+| 注册边界 | 默认关闭；注册用户固定 `user`（不产生 admin）；初始管理员走引导/CLI | `service/auth_login.go` |
 
 ### 暴力破解与滥用
 
@@ -45,8 +45,8 @@
 | 机制 | 结论 | 位置 |
 |---|---|---|
 | 路径穿越 | 统一 `pkg/path` 规范化 + SafeJoin；存储层 `filepath.Rel` 校验；解压 zip-slip 防护 | `pkg/path/normalize_test.go` |
-| 上传完整性 | Complete 流式重算 sha256 与声明比对，不符即弃 | `upload_service.go:420-446` |
-| 秒传越权 | 跨用户命中需对该文件有 Read 权限，否则回退普通上传 | `upload_service.go:173-188` |
+| 上传完整性 | Complete 流式重算 sha256 与声明比对，并 Stat 校验实际字节数，不符即清理对象/分片并退配额 | `upload_service.go`（Complete） |
+| 秒传越权 | 跨用户命中需对命中节点同时具备 `Read + Download` 权限，否则回退普通上传；秒传成功同样投递扫描/缩略图/转码任务 | `upload_service.go`（`canInstantReuse`、`Init`） |
 | 引用计数 | 删 blob 前 Unscoped 节点+版本+回收站计数按 `(storage_id, storage_path)` 归零校验 | `recycle_repo.go` |
 | 媒体票据 | HMAC 绑定 userID+path+exp（2h），常量时间比较，票据仍过账号状态守卫；**签发时先校验 PermRead** | `media_ticket.go:36-87`、`auth_handler.go` |
 | 协作会话撤销 | 票据 TTL 15min；ACL 降权/撤权与账号级吊销写 `scloud:office:revoke:<uid>`（TTL 15min），office 每 5s 轮询并关闭该用户连接（4403）且拒绝重连；无 Redis 时主后端用进程内 map 兜底（单实例） | `handler/office_handler.go`、`service/permission_service.go`、`office/src/revoke.ts` |
@@ -62,10 +62,10 @@
 |---|---|---|
 | 错误收口 | `RespondError` 唯一出口；内部错误只写日志、对外通用文案 | `http/response/respond.go:19-37` |
 | 安全响应头 | nosniff / X-Frame-Options / Referrer-Policy；HSTS 仅 HTTPS | `http/server.go`（`securityHeaders` 中间件） |
-| CSP | **两处都下发**：前端 `index.html` 的 `{{CSP}}` 由 `vite.config.ts` 构建期注入（`connect-src` 随公开 URL 与 office 端点动态生成）；后端 `http/server.go` 亦返回 CSP 响应头（`buildCSPDirective`）。两者都**不含 `frame-ancestors`**（meta 不支持），仍需反代注入（见部署清单第 9 条） | `frontend/vite.config.ts`、`http/server.go` |
+| CSP | **两处都下发**：前端 `index.html` 的 `{{CSP}}` 由 `vite.config.ts` 构建期注入（`connect-src` 随公开 URL 与 office 端点动态生成）；后端 `http/server.go` 亦返回 CSP 响应头（`buildCSPDirective`），并默认含 `frame-ancestors 'self'`（可由 `SCLOUD_CSP_FRAME_ANCESTORS` 覆盖）。meta CSP 不支持 `frame-ancestors`，静态 SPA 由反代单独提供时仍需反代注入（见部署清单第 9 条） | `frontend/vite.config.ts`、`http/server.go` |
 | CORS | Origin 白名单精确匹配（空列表时取 PublicURL）；带凭据；不匹配 403 | `http/server.go`（CORS 中间件） |
 | 请求日志 | 只记 path 不含 query（票据/密码不落日志） | `http/server.go`（Logger 中间件） |
-| 请求体上限 | 全局限流后紧跟 MaxBody（默认值见 `http.max_body`），`/dav` 豁免（PUT 大文件由 WebDAV 自行限制） | `http/server.go` |
+| 请求体上限 | 全局限流后紧跟 MaxBody（默认值见 `http.max_request_body`），`/dav` 豁免（PUT 大文件由 WebDAV 自行限制） | `http/server.go` |
 | 应用密码作用域 | `scope` / `read_only` 由 `EnforceAppPasswordScope` 与 WebDAV 中间件拦截；`path_prefix` 由认证中间件写入 context、`PermissionService` 四个入口统一强制（REST / WebDAV / 列表 / 打包同一判定点）；`expires_at` 在签发、遍历校验、缓存命中三处强制。应用密码会话不参与 refresh 轮转，凭证按 ID 每请求回查，撤销即时生效 | `service/path_scope.go`、`service/permission_service.go`、`service/auth_app_password.go`、`middleware` |
 | 管理面凭证边界 | `admin` 组额外挂 `RequireRealUser()`：**应用密码会话访问 `/admin/*` 一律 403** | `router/routes.go` |
 | 媒体票据吊销 | 票据为 `<exp>.<userID>.<hmacHex>` 三段式、**不含 jti**；吊销按 `sha256(整票)` 黑名单或 `ticket:revoke:all:<userID>` 标记，Redis 异常时 fail-open（非"立即失效"）；业务码 1004 即"票据已被吊销"。`jti` 是 access token 的属性，不要混用 | `service/media_ticket.go` |
@@ -84,7 +84,7 @@
 6. **反代**：`trust_proxy: true` + `SCLOUD_TRUSTED_PROXIES` 指定真实反代网段（否则 IP 失真影响限流与锁定）。
 7. **备份**：数据库 + 存储目录 + 密钥（含 MasterKey 单独保管），并演练恢复。
 8. **前端产物**：从源码构建 `dist/`，不要分发来历不明的构建产物（mock 开关与演示账号可能被编入）。
-9. **反代 CSP**：SPA 由反代/静态服务提供，请在反代注入 `Content-Security-Policy: frame-ancestors 'self'` —— 前端 meta CSP 无法表达 `frame-ancestors`，缺失时登录页/桌面可被外站 iframe 嵌套（点击劫持）。
+9. **反代 CSP**：后端 API 已默认下发 `frame-ancestors 'self'`（可用 `SCLOUD_CSP_FRAME_ANCESTORS` 收紧/放宽）；若静态 SPA 由反代/静态服务单独提供而非经后端，请在反代同样注入 `Content-Security-Policy: frame-ancestors 'self'`，否则登录页/桌面仍可被外站 iframe 嵌套（点击劫持）。
 10. **本地开发依赖**：`local-dev/runtime/` 下的 PostgreSQL 使用 `trust` 认证且 DSN 无口令（仅监听本机），仅供本地开发；生产必须使用独立实例 + 口令 + 最小权限账号。
 
 ## 已知取舍与风险

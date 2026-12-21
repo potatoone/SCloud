@@ -6,8 +6,8 @@ Go 后端：单主进程（REST + WebDAV + asynq worker）+ 三个可选独立�
 
 ```bash
 # 必需环境变量（也可写进 local-dev/secrets/backend.env，由 start.bat 加载）
-export SCLOUD_AUTH_JWT_SECRET="<≥32 字节随机>"      # JWT 签名密钥（只从环境变量读）
-export SCLOUD_STORAGE_MASTER_KEY="<≥32 字节随机>"   # 存储凭证加密主密钥
+export SCLOUD_AUTH_JWT_SECRET="<≥32 字节随机>"      # JWT 签名密钥（只从环境变量读；校验 ≥32 字节）
+export SCLOUD_STORAGE_MASTER_KEY="<≥32 字节随机>"   # 存储凭证加密主密钥（只从环境变量读；代码仅校验非空，强烈建议 ≥32 字节）
 
 go run ./cmd/scloud                 # 读 ./config.yaml（仓库自带这份已配成 PostgreSQL）
 go run ./cmd/scloud create-admin    # 创建初始管理员（注册默认关闭）
@@ -58,8 +58,8 @@ internal/
   database/    # 连接 + go:embed 迁移（双方言）
   http/        # server / router / middleware / handler / request / response
   service/     # 领域逻辑（唯一业务层）
-  repository/  # 唯一 SQL 出口（接口 + GORM）
-  storage/     # 存储抽象 + local/s3/webdav_proxy 驱动
+  repository/  # 主要数据访问层（接口 + GORM；少数 service/scanner/cmd 仍直连 gorm.DB）
+  storage/     # 存储抽象 + local/s3/webdav 驱动（WebDAV 中转包名 webdav_proxy）
   tasks/       # asynq 封装与任务实现
   scanner|stats|indexer  # 独立进程
   webdav/      # WebDAV 适配

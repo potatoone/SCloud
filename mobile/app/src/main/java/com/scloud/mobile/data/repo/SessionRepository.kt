@@ -53,6 +53,11 @@ class SessionRepository(
         return data.user
     }
 
+    /** 查询当前会话是否已设置锁屏 PIN（失败时按未设置处理，避免卡在锁屏） */
+    suspend fun hasLockPin(): Boolean {
+        return runCatching { unwrap { authApi.lockPinStatus() }.hasPin }.getOrDefault(false)
+    }
+
     /** 登出：清服务端会话 + 清本地凭证 */
     suspend fun logout() {
         // App 无 cookie，携带本地 refresh token 让后端真正吊销 session（失败不阻断本地清理）

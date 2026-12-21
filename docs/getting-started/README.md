@@ -8,7 +8,7 @@
 |---|---|---|
 | Go | 1.26+（`backend/go.mod`） | 后端编译运行 |
 | Node.js | 20（`frontend/.nvmrc`）+ pnpm 或 npm | 前端构建与开发服务器 |
-| Redis | 7+ | **主进程硬依赖**（会话/限流/任务队列）；Windows 可用仓库内 `redis/` |
+| Redis | 7+ | **主进程硬依赖**（会话/限流/任务队列）；Windows 由 `start.bat` 探测 `local-dev/runtime/redis/` 便携版或仓库根的 `redis/`（仓库本身不内置受控的 `redis/` 目录） |
 | 数据库 | PostgreSQL 16 / SQLite（代码默认值） | 由 `config.yaml` 的 `db.driver` 决定。**注意**：仓库自带的 `backend/config.yaml` 已写成 `driver: postgres`，且 Viper 会自动读到它 —— 只想用 SQLite 请先改该文件或 `--config` 指向自己的配置，否则「零配置 SQLite」不成立 |
 | Android Studio | Ladybug+（可选） | 仅移动端开发需要 |
 
@@ -20,7 +20,7 @@
 2. 启动 Redis（`127.0.0.1:6379`，仅绑定回环；持久化目录 `local-dev\runtime\redis\data`）
 3. 启动 PostgreSQL（`local-dev\runtime\pgsql` 便携版，数据目录 `local-dev\runtime\pgdata`，无数据目录时跳过）
 4. 启动 Meilisearch（探测 `local-dev\runtime\meilisearch\meilisearch.exe` 等路径，找到则跑在 `127.0.0.1:7700`；找不到跳过并提示 indexer 不可用）
-5. 启动后端：`backend\bin\scloud.exe`；不存在时回退 `go run ./cmd/scloud`（新窗口）
+5. 启动后端：始终从源码 `go build -o .temp\bin\scloud.exe .\cmd\scloud` 并运行该产物（不读取 `backend\bin`，也不回退 `go run`；新窗口）
 6. 启动三个独立进程：`scloud-scanner` `:8091` / `scloud-stats` `:8092` / `scloud-indexer` `:8090`（各占一个窗口；等待后端 `/health` 就绪后拉起）
 7. 启动 office 协作服务（`office/`，`:8200`；密钥随子进程继承上文加载的 `local-dev\secrets\backend.env`）
 8. 启动前端：`frontend` 下 `pnpm install && pnpm dev`（统一使用 pnpm，`packageManager` 已锁定版本）
@@ -53,7 +53,7 @@ start.bat
 | 变量 | 要求 |
 |---|---|
 | `SCLOUD_AUTH_JWT_SECRET` | ≥ 32 字节随机串；**只从环境变量读**，`config.yaml` 中的值会被忽略 |
-| `SCLOUD_STORAGE_MASTER_KEY` | ≥ 32 字节随机串；用于加密存储后端凭证（AES-GCM） |
+| `SCLOUD_STORAGE_MASTER_KEY` | 建议 ≥ 32 字节随机串（代码仅校验非空）；用于加密存储后端凭证（AES-GCM） |
 
 生成示例（PowerShell）：
 
@@ -70,7 +70,7 @@ cd backend && go run ./cmd/scloud create-admin --username admin
 # 方式二：在 local-dev/secrets/backend.env 设置 SCLOUD_BOOTSTRAP_PASSWORD=...，首次启动自动创建
 ```
 
-> `start.bat` 不会自动构建二进制：它只找 `backend\bin\scloud.exe`，找不到时回退 `go run ./cmd/scloud`（更慢但可用）。要预编译就产出到 `bin\` 下：`cd backend && go build -o bin/scloud.exe ./cmd/scloud`。
+> `start.bat` 每次启动都会从源码构建：`go build -o .temp\bin\scloud.exe .\cmd\scloud` 并运行，不读取 `backend\bin\scloud.exe`，也不回退 `go run`（该策略已更新，早期文档描述已过时）。预编译可用于手动启动：`cd backend && go build -o bin/scloud.exe ./cmd/scloud`。
 
 验证：浏览器打开 http://localhost:3000 ；后端健康检查 `curl http://localhost:8080/health` 应返回 `{"status":"ok"}`。**若启用了某个 daemon 而它当时离线，该端点返回 HTTP 503 且 `status="degraded"`、`unhealthy[]` 给出原因**——这是预期行为，不是主进程故障。
 
@@ -122,7 +122,7 @@ go run ./cmd/scloud-indexer             # indexer.enabled=true + Meilisearch
 | 启动即退出：`SCLOUD_AUTH_JWT_SECRET 长度不足 32 字节` | 密钥未设置或过短；检查 `.env` 是否被加载（手动启动需自行导出） |
 | 启动即退出：`SCLOUD_STORAGE_MASTER_KEY 不能为空` | 同上；该值变化会导致已加密的存储凭证无法解密 |
 | `redis unavailable: Redis 为必需依赖…` | Redis 未启动；主进程不做无 Redis 降级 |
-| 注册页返回 403 | 注册默认关闭；用 `create-admin` 建号，或把 `auth.enable_register` 改为 `true` 后重启 |
+| 注册页返回 403 | 注册默认关闭；用 `create-admin` 建号，或将设置 KV `USER_REGISTRATION` 设为 `true`（其优先级高于 `auth.enable_register`；未写入 KV 时才读 config 并需重启） |
 | 独立进程启动报"数据库尚未就绪" | 三个独立进程要求先由主进程完成迁移（`VerifyMigrations`） |
 | 前端 404 / 接口跨域 | 确认经 Vite 代理访问（:3000）或反代同源；直连 :8080 需要正确 CORS 白名单（`http.allowed_origins`） |
 | 分享密码连续输错后被拒 | 分享密码失败锁定：同一 token + IP 5 次 / 15 分钟（详见 [features/share.md](../features/share.md)） |

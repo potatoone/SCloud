@@ -41,7 +41,7 @@
 - **边界（已闭环）**：~~`.quarantine/` 下的副本无自动回收~~ —— 已随 BlobGC 一并回收，
   见下方"隔离副本保留期"说明。仍保留的一点：隔离后的节点行以软删状态留在 `sc_nodes`
   （回收站不显示、不占配额，属可接受的墓碑记录）。
-- **验证**：新增 `TestNodeRepo_QuarantineNode`（REPO-011，SQLite 内存库）覆盖五条性质 ——
+- **验证**：新增 `TestNodeRepo_QuarantineNode`（SQLite 内存库）覆盖五条性质 ——
   节点不可见、配额归零、重试不退第二次、安全日志恰好 1 条、`sc_recycle` 为 0。
 
 ### K4 引用计数不含 `storage_id`（已修复）
@@ -62,7 +62,7 @@
   只有"确实要发"的请求才累加 IP 计数，避免攻击者刷单个用户名烧光整个 NAT 出口的配额。
 - 节流在**查用户之前**执行，被拦截时响应与"已发送"逐字节一致：若只对已存在账号提示
   "发送过于频繁"，响应差异本身就是账号枚举 oracle。
-- 验证：单测 `TestAllowPasswordResetSend_Throttle`（AUTH-019，连本地 Redis）；
+- 验证：单测 `TestAllowPasswordResetSend_Throttle`（连本地 Redis）；
   运行时探针（作者本地一次性脚本，未入库）**4/4**（需带
   `SCLOUD_NOTIFICATION_EMAIL_ENABLED=true` 启动才走得到节流分支，邮件关闭时自动 SKIP），
   Redis 侧证实节流键 TTL 60s、IP 计数 TTL 1h、且第二次请求**没有**覆盖验证码键。
@@ -79,7 +79,7 @@
   `SCLOUD_AUTH_LOGIN_IP_HOURLY_CAP`）—— 单 IP 每小时登录尝试上限，成功+失败都计入，
   **成功登录也不重置**，只增不减。需按「出口并发用户数 × 每人每小时登录次数 × 安全系数」
   估算；NAT 出口下过小会误伤正常用户，故默认关闭。
-- 验证：单测 `TestLoginIPFailureDecay_AndAttemptCap`（AUTH-020）、
+- 验证：单测 `TestLoginIPFailureDecay_AndAttemptCap`、
   `TestDecayCounter`；运行时探针（作者本地一次性脚本，未入库）已证实
   3 次失败 + 1 次成功后 per-IP 计数 = 2 而非 0，且 cap=5 时第 6 次起 429。
 
@@ -219,7 +219,7 @@
   `right.type="TemplateLiteral"`，**不匹配字符串拼接**。本项目大量
   `iconHTML(...) + '<span>' + t(...)` 是安全惯例，扩展到 `BinaryExpression` 会显著误报，
   建议维持"拼接靠人工、模板串靠 lint"。
-- `@playwright/test` 已在 devDependencies（E2E 用 `pnpm test:e2e:ui`，`channel: 'chrome'` 复用系统浏览器、不下载）；桌面壁纸降级直连第三方 `api.dujin.org`（`wallpaper.ts:30-34`）；CSP `img-src https:` + 任意头像 URL（可作追踪像素）；`window.open(app.url,'_blank')` 无 `noopener`/协议校验（`app-menu.ts:148-154`）；`escapeHtml` 不转义引号（**仅限元素内容使用**，勿用于属性值）；`components/file/context-menu.ts:114` 的 `iconArea.innerHTML = opts.prefix` 是**无调用方的死代码分支**，属潜在陷阱（将来若把文件名当 prefix 传入即成 XSS），建议删除该分支。
+- `@playwright/test` 已在 devDependencies（E2E 用 `pnpm test:e2e:ui`，`channel: 'chrome'` 复用系统浏览器、不下载）；桌面壁纸在后端不可用时回退内置纯色壁纸，**不直连第三方图源**；CSP `img-src https:` + 任意头像 URL（可作追踪像素）；`window.open(app.url,'_blank')` 无 `noopener`/协议校验（`app-menu.ts:148-154`）；`escapeHtml` 不转义引号（**仅限元素内容使用**，勿用于属性值）；`components/file/context-menu.ts:114` 的 `iconArea.innerHTML = opts.prefix` 是**无调用方的死代码分支**，属潜在陷阱（将来若把文件名当 prefix 传入即成 XSS），建议删除该分支。
 - ~~`tsc --noEmit` 报 office/editor 模块 10 个错误~~（2026-09-26 修复）：`doc-editor.ts` 的 `../office/*` 相对导入指向不存在路径（实为 `@/lib/office/*`）、`dedupe`/`isPdfType` 未定义、`PMJSON→OfficeContent` 缺索引签名转换、两处未用变量/常量。
 
 ### K23 协作房间并发播种未做服务端仲裁（已修复）
@@ -274,8 +274,7 @@
   改用系统浏览器即零下载。同时修掉模板错处（npm→不自动起前端、删不存在的文档引用、
   删"欢迎回来"文案断言）。新增 `seed-multitab.spec.ts`：同一 context 两标签页同时打开
   同一协作文档，断言"非空计数 = 1"（只播种一份）。**实跑 3/3 passed**。
-- **遗留边界**：浏览器用例**未进 CI**（CI 无浏览器/整机栈，且依赖机器装了 Chrome），
-  定位为"排查时手动跑"（`pnpm test:e2e:ui`）。
+- **遗留边界**：CI 的 `ui-e2e` job 会运行 `ui-data-closure.spec.ts`（3 例）；依赖整机栈与系统 Chrome 的 `smoke.spec.ts` / `seed-multitab.spec.ts` 仍定位为"排查时手动跑"（`pnpm test:e2e:ui`）。
 
 ### K23 补充（2026-10-20）：播种仲裁的两条性质此前从未被执行过
 - R15 落地服务端仲裁后，`seed-arbitration.test.ts` 只覆盖了"并发互斥 / 断开释放"。
@@ -310,7 +309,7 @@
 
 
 ### K19 测试计划文档过时（已随 2026-09-27 文档重构解决）
-- 原 `tests/` 目录 24 篇规划文档含大量过时表述（"后端 0 测试"、vitest 未安装等）。已整体并入 [testing/](../testing/README.md)：过程性文档（overview/summary/run-guide/directory-structure/旧 testing.md）删除；运行命令与两端现状合并进 [testing/README](../testing/README.md)（后端 25 个 `_test.go`、前端 10 个单测）；18 篇用例清单迁至 `testing/backend|frontend/` 并由 README 统一说明清单性质。
+- 原 `tests/` 目录 24 篇规划文档含大量过时表述（"后端 0 测试"、vitest 未安装等）。已整体并入 [testing/](../testing/README.md)：过程性文档（overview/summary/run-guide/directory-structure/旧 testing.md）删除；运行命令与两端现状合并进 [testing/README](../testing/README.md)（当前：后端 45 个 `_test.go`、前端 27 个单测 + 10 个协作测试；文中原记的 25/10 为历史数字）；18 篇用例清单迁至 `testing/backend|frontend/` 并由 README 统一说明清单性质。
 
 ### K20 其他
 - ~~回收站统计只覆盖"已过期"项~~：已改为 `AggregateAll` 单条 SQL 聚合**全部**回收项（数量 + 总占用），顺带消除"载入整表明细只为求和"的内存开销（2026-09-26）。
@@ -355,23 +354,16 @@
 - **性质说明**：`acl_handler.go:50` 的注释表明审计直连是**刻意设计**（`secLogRepo` 可为 `nil`，
   生产在 `cmd/scloud/main.go` 注入），属于约定外例外 —— 但例外本身未在 conventions 登记，
   后来者无法判断"能不能照着写"。
-- **门禁缺口**：前端有 `scripts/check-arch.mjs` 强制分层依赖方向并进 CI，**后端没有同类检查**，
-  这类违规只能靠人工审计发现。
+- **门禁缺口**：前端有 `scripts/check-arch.mjs` 强制分层依赖方向并进 CI；后端已补 `backend/scripts/check-arch.mjs`（handler allowlist），但**尚未接入 CI/README 自检命令**，这类违规仍主要靠人工审计发现。
 - **建议**：按 conventions 的"消费方定义接口 + `main.go` 内联适配器"模式抽出
   `SecurityLogService` / `AuditSink`，逻辑下沉后 handler 只保留参数解析与响应收口；
   若决定长期保留审计直连，则在 conventions 中显式登记为例外并写明理由。
 
-### K30 `auth_service.go` 单文件 2,802 行（未修复）
+### K30 `auth_service.go` 单文件 2,802 行（已修复：已按域拆分）
 
-- **现象**：`internal/service/auth_service.go` 共 2,802 行、90 个函数，同一个文件里装着
-  登录、refresh 轮转与重放防护、注册、OAuth、LDAP、PIN 锁定、应用密码、密码重置、失败锁定。
-  service 包共 22 个文件，其余域（文件/分享/权限/管理）均已按域拆分，仅此文件是历史堆积。
-- **影响**：改任何一种认证方式都要在近 3 千行里定位，评审与回归成本高；
-  多人并行开发时冲突面集中在同一文件。
-- **建议**：Go 同包允许多文件，按域**纯搬移**（不改任何接口与逻辑）拆为
-  `auth_login.go` / `auth_refresh.go` / `auth_oauth.go` / `auth_ldap.go` /
-  `auth_app_password.go` / `auth_password_reset.go` / `auth_lockout.go`，共享结构体与常量留在原文件。
-  无契约变更，适合作为 `good first issue`。
+- **原问题**：`internal/service/auth_service.go` 曾达 2,802 行、90 个函数，登录、refresh 轮转与重放防护、注册、OAuth、LDAP、PIN 锁定、应用密码、密码重置、失败锁定全部堆在单文件。
+- **现状**：已按域拆分为 `auth_login.go`、`auth_session.go`、`auth_oauth.go`、`auth_ldap.go`、`auth_app_password.go`、`auth_password_reset.go`、`auth_lockout.go`、`auth_password.go`、`auth_pin.go` 等多个文件；`auth_service.go` 仅保留共享结构体/常量（约 236 行）。service 目录现有约 40 个文件，接口契约未变。
+- **剩余**：纯文档/历史条目清理，无功能待办；下文原建议保留作历史参考（按域纯搬移，不改逻辑）。
 
 ### K31 前端超大单文件（未修复）
 

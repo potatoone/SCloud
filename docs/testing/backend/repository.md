@@ -23,3 +23,4 @@
 | REPO-011 | `TestShareRepo_Create` | 创建分享 | Share{Token:"abc"} | 返回带 ID 的 Share |
 | REPO-012 | `TestShareRepo_FindByToken` | 按 Token 查询 | "abc" | 返回 Share |
 | REPO-013 | `TestSessionRepo_CreateDelete` | Session 生命周期 | 创建→查询→删除 | 各步骤正确 |
+| REPO-014 | `TestNodeRepo_QuarantineNode` | 病毒隔离节点（软删+退配额+安全日志） | QuarantineNode | 五条性质均满足 |

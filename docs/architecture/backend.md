@@ -14,15 +14,15 @@
 | `internal/models` | GORM 模型（`sc_*` 表） |
 | `internal/repository` | 数据访问层：接口 + GORM 实现；软删除/事务辅助（`doc.go` 有规范） |
 | `internal/service` | 领域逻辑：认证/用户/文件/权限/分享/上传/下载/预览/回收站/搜索/设置/管理/组织同步/**团队空间**（`team_space_dir.go`） |
-| `internal/storage` | 存储抽象 `Storage` 接口 + `Manager`（多后端路由/挂载点最长前缀）；`local`、`s3`、`webdav_proxy` 驱动自注册 |
-| `internal/tasks` | asynq 封装（client/server/scheduler）；`tasks/tasks` 为任务实现（缩略图/转码/病毒扫描/通知/清理/组织同步） |
+| `internal/storage` | 存储抽象 `Storage` 接口 + `Manager`（多后端路由/挂载点最长前缀）；驱动注册名 `local`、`s3`、`webdav`（WebDAV 中转实现在 `drivers/webdav_proxy` 包）自注册 |
+| `internal/tasks` | asynq 封装（client/server/scheduler）；`tasks/tasks` 为任务实现（缩略图/转码/病毒扫描/清理/组织同步；邮件通知内嵌于病毒扫描任务，无独立通知任务） |
 | `internal/scanner` | 扫描器管理器 + 6 个扫描器 + HTTP API |
 | `internal/stats` | 收集器管理器 + **5** 个收集器（user/storage/system/filetype/**trend**）+ HTTP API |
 | `internal/indexer` | 索引管理器 + Meilisearch 引擎 + 搜索/触发 HTTP API |
 | `internal/webdav` | WebDAV 适配（fs 映射、认证、锁、handler、`ratelimit.go`、`middleware.go`） |
 | `internal/http` | `server`（中间件链）/`router`（路由注册）/`middleware`/`handler`/`request`/`response` |
 | `internal/monitor` | 守护进程健康探测（60s 周期，状态变化写日志，快照进 `/health`） |
-| `internal/version` | 构建版本信息（ldflags 注入，`scloud version`/日志使用） |
+| `internal/version` | 构建版本信息（ldflags 注入，用于启动日志；**没有**顶层 `scloud version` 子命令） |
 | `internal/pkg/*` | 通用件（15 个包）：`crypto`(AES/hash)、`id`(snowflake)、`logger`(zap)、`mime`、`path`(规范化/拼接)、`pagination`、`archive`、`daemonauth`、**`apipath`(API 前缀唯一来源)**、`hotsetting`(热更设置读取契约)、`indexsignal`、`mailer`、`officedoc`、`thumbkey`、`username` |
 | `api/openapi.yaml` | OpenAPI 3 规范（REST API 契约） |
 
@@ -50,7 +50,7 @@
 
 - `handler`：参数绑定/校验（`request` 包）、调用 service、把错误交给 `response.RespondError`；**禁止**把 `err.Error()` 直接进响应体（唯一收口见 [development/conventions.md](../development/conventions.md)）。
 - `service`：业务规则与编排；通过仓储接口访问数据、通过 `storage.Manager` 访问内容；返回 `*response.ApiError` 表达业务失败。
-- `repository`：唯一 SQL 出口；接口定义与实现同包；软删/事务通过 context 传播（`repository.doc.go` 规范）。
+- `repository`：主要数据访问层（接口定义与实现同包；软删/事务通过 context 传播，见 `repository/doc.go`）。**并非严格唯一 SQL 出口**：`cmd/scloud/main.go` 的内联适配器、部分 service（如 operation/recycle/search）与 scanner 仍直接使用 `*gorm.DB`。
 - `storage`：只做对象读写，不理解业务；驱动通过 blank import 自注册（`internal/storage/local` 等）。
 
 ## 中间件与路由
@@ -70,7 +70,7 @@
 | `settingRepoImpl` | 把 SettingRepository 的内联 GORM 实现桥接给 service（`StorageBackendRepository` 已整体移入 `internal/repository/storage_backend_repo.go`，无需桥接） |
 | `permCheckerAdapter` / `nodePermCheckerAdapter` | 让 upload/download/operation 以 `userID` 调用 `PermissionService.Check(userCtx, path, perm)` |
 | `fileNodeServiceAdapter` | 预览/缩略图/文本编辑的内容 IO、版本保存、CAS 更新与配额差值回滚 |
-| `thumbnailDispatcherAdapter` / `webdavTaskDispatcherAdapter` | service → asynq 任务投递；WebDAV 上传与 REST 行为对齐（ClamAV 未配置不入队） |
+| `thumbnailDispatcherAdapter` / `webdavTaskDispatcherAdapter` | service → asynq 任务投递；WebDAV 上传投递缩略图/病毒扫描（ClamAV 未配置不入队），但不投递转码、不校验 `MAX_UPLOAD_SIZE`、覆盖写不保留版本 |
 | `cleanup*RepoAdapter` | 清理任务的批量查询（用 `IN (SELECT … LIMIT)` 兼容 PG/SQLite，避免 `DELETE LIMIT` 方言差异） |
 | `virusScanQuarantineAdapter` | 病毒命中 → 软删节点 + 安全日志 + 退配额（同一事务） |
 

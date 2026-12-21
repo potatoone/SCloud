@@ -35,9 +35,11 @@ mobile/app/src/main/java/com/scloud/mobile/
 
 ## 页面与导航
 
-- 外层：`login`（服务器地址 + 账号密码）→ `lock`（PIN 解锁）→ `home`
+- 外层：`login`（服务器地址 + 账号密码）→ `lock`（PIN 解锁，仅在服务端 `GET /auth/lock-pin/status` 返回 `hasPin=true` 时作为冷启动/登录后入口）→ `home`；退出登录会清会话并返回 `login`
 - 内层（底部 4 页签）：`files`（`?path=` 每层目录一个返回栈）、`recent`、`shares`、`mine`；另有全屏 `trash`、`search`、`preview`
 - 预览页经 `savedStateHandle` 传递节点；进程重建导致节点丢失时回退列表
+- 已实现预览：图片（Coil）、视频/音频（Media3）、只读文本；PDF 与 Office 预览不支持
+- 当前占位（`MineScreen`）：锁屏 PIN 设置、WebDAV 应用密码显示"开发中"，移动端无 WebDAV 客户端
 
 > 完成度以代码为准：`data/upload/` 上传引擎与 recent/shares 页面均已存在实现，README 旧文案可能滞后；产品完成度需自行走查确认。
 
@@ -46,7 +48,7 @@ mobile/app/src/main/java/com/scloud/mobile/
 | 环节 | 实现 |
 |---|---|
 | refresh token 存储 | DataStore + AndroidKeyStore AES-GCM 加密（`enc:v1:` 前缀）；加密不可用则不落盘，access token 仅内存 |
-| 续期 | OkHttp `Authenticator`：401 时带 `X-Refresh-Token` 调 `POST /auth/refresh`，`AtomicBoolean` 防并发重复刷新，`X-Retried` 防循环，重放请求显式换新 Bearer |
+| 续期 | OkHttp `Authenticator`：401 时带 `X-Refresh-Token` 调 `POST /auth/refresh`，互斥锁 + 世代号复用同一次刷新结果（并发 401 只刷一次），`X-Retried` 防循环，重放请求显式换新 Bearer |
 | 登录/刷新响应 | 原生客户端（请求无 `Origin`）会在响应体获得 `refreshToken`，用于本地轮转更新（后端契约见 [features/auth.md](../features/auth.md)） |
 | 登出 | 携带 `X-Refresh-Token` 调 `/auth/logout` 让服务端吊销会话，再清本地凭证 |
 | PIN 解锁 | `POST /auth/unlock`；PIN 为系统级（见 [features/auth.md](../features/auth.md#锁屏-pin)） |
@@ -56,7 +58,7 @@ mobile/app/src/main/java/com/scloud/mobile/
 - **上传**：分片引擎位于 `data/upload/`（分片大小、SHA-256、断点续传依赖后端 `/upload/*`）；通知进度经 `NotificationHelper`。
 - **下载**：`core/DownloadManager.kt` 流式写入——
   - API 29+：MediaStore.Downloads + `IS_PENDING`，免存储权限；
-  - API 26–28：回退公共目录/MediaStore/FileProvider（Manifest 已声明 FileProvider）；
+  - API 26–28：Manifest 已声明 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=28`），下载前在 `FileActionSheet` 运行时申请；授予则写公共下载目录并登记 MediaStore/FileProvider，拒绝则回退应用私有下载目录；
   - 进度同步到通知与 StateFlow。
 
 ## 网络安全配置
@@ -76,7 +78,9 @@ mobile/app/src/main/java/com/scloud/mobile/
 - [x] 会话链路：X-Refresh-Token 续期 + 登出吊销 + token 加密落盘
 - [x] 文件浏览（列表/多选/新建/删除）、回收站、搜索、预览基础能力
 - [x] 分片上传引擎与通知（`data/upload/`）
-- [ ] 相册选图（Photo Picker）接入
+- [x] 相册选图（Photo Picker）与任意文件选择器接入
+- [x] 图片/音视频/只读文本预览（PDF 与 Office 预览不支持；文本编辑未实现）
 - [ ] 最近/分享页完整交互与空态打磨
-- [ ] 锁屏 PIN 生命周期自动触发
+- [x] 已设置锁屏 PIN 时冷启动进入 `lock` 页（App 内设置/修改 PIN 仍为占位）
+- [ ] WebDAV 客户端（仅占位；后端 `/webdav/info` 已存在）
 - [ ] 依赖注入评估（Hilt/KSP）

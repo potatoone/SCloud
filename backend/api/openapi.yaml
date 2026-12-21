@@ -10,10 +10,10 @@ info:
     - 全局限流(每 IP / 每用户令牌桶)超限时返回 HTTP 429 与业务码 4290
       (`ErrCodeRateLimited`),响应走统一信封 `{ code, message }`,无 data 字段;
       业务码 4005 表示登录/分享密码的失败锁定,由 service 判定。
-    - daemon 代理入口(`/admin/daemon/*`、`/admin/indexer/search`)未配置时返回
+    - daemon 代理入口(`/admin/scanner/*`、`/admin/stats-daemon/*`、`/admin/indexer/*`)未配置时返回
       503/5030,不可达或上游非 2xx 返回 502/5031;在线状态探测类响应仍是
       200/502 + `code=0` 的降级体(`online=false`),属端点例外,不走错误信封。
-    - 鉴权:`Authorization: Bearer <access>` 或 httpOnly cookie(经 BFF 代理)。
+    - 鉴权:业务 API 只认 `Authorization: Bearer <access>`;httpOnly cookie 仅承载 refresh token(用于 `/auth/refresh` 与 `/auth/logout`)。
     - 鉴权分层:公开端点标注 `security: []`;`/api/v1/**` 其余端点需登录;
       **`/admin/**` 另需 `role=admin` 且必须是"真实用户会话"——应用密码会话一律 403**,
       该约束在规范里用 `x-required-role: admin` 表达。
@@ -1064,7 +1064,8 @@ paths:
       tags: [Auth]
       summary: 注册
       description: >-
-        注册(EnableRegister=false 时返回 403)。首个注册用户自动成为 admin。
+        注册(EnableRegister=false 时返回 403)。注册用户角色固定为 user;初始管理员通过
+        `scloud create-admin` 子命令或 bootstrap 配置创建。
         原生客户端(请求无 Origin 头)响应体额外返回 refreshToken。
       security: []
       requestBody:
@@ -1395,7 +1396,7 @@ paths:
         校验原密码后更新密码。原密码错误计入失败锁定(5 次 / 15 分钟)。
         成功后除当前会话外的全部 refresh 会话被吊销,并失效 WebDAV 应用密码校验缓存。
         错误约定(与 /auth/unlock 一致,避免触发前端全局 401 会话流程):
-        原密码错误 → 403 + 1004;失败锁定 → 429;强度不足 / 与原密码相同 → 400 + 4002。
+        原密码错误 → 403 + 1005;失败锁定 → 429;强度不足 / 与原密码相同 → 400 + 4002。
       requestBody:
         required: true
         content:
@@ -3881,7 +3882,7 @@ paths:
   /api/v1/admin/stats/trend:
     get:
       tags: [Admin]
-      summary: 趋势图(读快照表)
+      summary: 趋势图(读 Redis 键 scloud:stats:trend:<type>:<days>)
       parameters:
         - name: type
           in: query
@@ -4508,6 +4509,32 @@ paths:
       responses:
         '200':
           description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResult'
+        '401':
+          description: secret 不匹配(业务码 5022)
+
+  /api/v1/internal/office/revocations:
+    get:
+      tags: [Files]
+      summary: 批量查询协作权限撤销标记(office → 主后端)
+      description: |
+        内部端点:不挂用户认证,由 `X-Office-Secret` 常量时间比较鉴权。
+        office 服务每 5s 用当前在线 uid 批量查询;命中的 uid 以字符串返回(避免雪花 ID 在 JS 侧丢精度)。
+      security:
+        - OfficeSecret: []
+      parameters:
+        - name: uids
+          in: query
+          required: false
+          description: 逗号分隔的用户 ID 列表(最多处理 200 个)
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 成功;data 含 revoked[{userId, at}]、now(Unix 毫秒)、ttlMs
           content:
             application/json:
               schema:

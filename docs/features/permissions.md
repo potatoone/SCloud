@@ -67,7 +67,7 @@
 | `GET /api/v1/files/acl?path=` | 列出节点 ACL 条目与我的有效权限 |
 | `PUT /api/v1/files/acl/user` + `DELETE /api/v1/files/acl/user` | 用户级 ACL 增改 / 撤销（`path`、`userId`、`perm`；ID 为十进制字符串） |
 | `PUT /api/v1/files/acl/group` + `DELETE /api/v1/files/acl/group` | 组级 ACL 增改 / 撤销 |
-| `GET /api/v1/principals?q=&type=user\|group` | 授权目标候选检索（关键字 ≥2 字符，≤50 条） |
+| `GET /api/v1/principals?q=&type=user\|group` | 授权目标候选检索（`type=user` 关键字 ≥2 字符、≤50 条；`type=group` 忽略 `q` 与 `limit`，普通用户返回其所属全部组，管理员返回全部组） |
 | `GET /api/v1/files/granted` | "共享给我"：我被显式授予且当前可读的节点（≤200 条 + `truncated` 标记；排除自身属主、祖先命中折叠后代） |
 
 四个变更端点（`acl/user`、`acl/group` 的 PUT/DELETE）成功后会写安全日志

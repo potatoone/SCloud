@@ -14,11 +14,10 @@
 
 ### 概览与统计
 - 概览页展示用量/活跃等汇总（`GET /admin/stats`、`/admin/stats/system`）。
-- 明细统计读取 Redis 键（`/admin/stats/users|storage|filetypes|trend|status`），由 `scloud-stats` 进程写入。
-  - **已知问题**：`stats:users`、`stats:storage`（写入方实际写 `:total`）、`stats:status`、`stats:trend` 存在**键名错配或无写入方**，部分卡片会一直显示"暂无数据"（见 [known-issues](../operations/known-issues.md)）。
+- 明细统计读取 Redis 键（`/admin/stats/users|storage|filetypes|trend|status`），由 `scloud-stats` 进程写入；写入方与读取方键名已对齐（如 `stats:storage:total`）；趋势接口从 `scloud:stats:trend:<type>:<days>` 读取，**不读** `sc_stats_snapshots` 表。
 
 ### 用户与组
-- 用户：创建（触发个人空间初始化）、禁用/启用、改角色、改配额、重置密码；**角色/状态变更立即失效该用户权限缓存**（降权/禁用 60s 内全面生效）。
+- 用户：创建（触发个人空间初始化）、禁用/启用/冻结、改角色、改配额；**角色/状态变更立即失效账号守卫**（降权/禁用最迟 60s 内生效）。后端**没有**管理员重置用户密码的端点。
 - 组：CRUD + 成员管理；成员变更按用户整体吊销权限缓存。
 - 保护：系统保证至少保留一名可用管理员（删除/降权最后一名 admin 会被拒绝）。
 
@@ -53,8 +52,7 @@
 - 成员默认掩码 `51 = Read|Write|Upload|Download`（`teamSpaceMemberPerm`）：协作所必需，
   但不含 `Delete`(4) 与 `Share`(8) —— 成员仍可删除/重命名**自己上传**的节点（权限计算对节点
   属主短路为全权限），却无法处置他人文件、也不能把团队内容对外分享。
-- 加成员 = 先写 ACL（授权）再写成员行（登记），失败不留半状态；移除成员 = 回收 ACL + 失效缓存，
-  **即时生效**。
+- 加成员 = 先写 ACL（授权）再写成员行（登记）；写成员行失败时按旧状态回滚 ACL（恢复旧掩码或撤销新增授权），避免留下"有 ACL 无成员"的半状态；移除成员 = 回收 ACL + 失效缓存，**即时生效**。
 - **改名不改目录**：`root_path` 创建后不变（移动目录需重写子树 path 并逐层失效缓存，属
   `operation_service.Rename` 职责，管理端重写极易漏失效）。因此空间名只承担展示职责。
 - **删除空间连带删目录（软删进回收站）**：回收成员 ACL → 软删空间根目录子树（进回收站，可恢复）→
@@ -88,14 +86,12 @@
 
 ### 存储后端
 - CRUD；`config` 中敏感字段（S3 accessKey/secretKey、WebDAV password）**AES-GCM 加密落库**，接口统一脱敏（只回 `hasXxx`，由 `storage.SensitiveFieldsForDriver` 统一约定）。
-- 删除前检查引用与"最后管理员"（`nodeStorageStatCheckerAdapter`）。
+- 删除前检查节点引用关系；"至少保留一名可用管理员"的保护发生在用户降权/冻结路径，而非删除存储后端时。
 
 ### 系统设置（system）
 - `GET /admin/system/settings`：返回 schema 内全部 KV（含 ETag）；`PATCH` 全量回写。
 - 热更键清单见 [configuration.md](../getting-started/configuration.md#热更设置sc_settings)。
-- **已知注意点**：
-  - 前端设置页把所有字符串键当普通文本框渲染并在保存时**全量 PATCH**（无差异检测、无敏感遮蔽）；
-  - `LOCKSCREEN_PIN`（PIN 的 bcrypt 哈希）会经该接口下发给管理员并在保存时原样回写。
+- **设置页渲染**：前端按设置 schema 渲染控件（布尔开关、数值、敏感项密码框），容量类项做 MB 换算；敏感项（含 `LOCKSCREEN_PIN` 的 bcrypt 哈希）由后端掩码为 `********` 下发，保存时留空/占位符不会覆盖原值。
 
 ### 认证提供商 / 组织同步 / 通知
 - 认证提供商：DB 内 CRUD（`sc_auth_providers`，敏感字段加密），与 `config.yaml` 的 `oauth.providers` 并存。
@@ -105,7 +101,7 @@
 ### 安全日志（security-logs）
 - `GET /admin/security-logs`：登录成功/失败、失败锁定、refresh 重放吊销、PIN 解锁失败、病毒隔离、ACL 授权/撤销（`acl_grant` / `acl_revoke`）等事件（`sc_security_logs`）。
 - 保留 90 天（`SECURITY_LOG_RETENTION_DAYS`，cleanup 任务每 6 小时清理一次）。
-- 列表的 `total` 是**有界计数**（最多扫 5 万行）：超过时返回 5 万并置 `totalCapped=true`，界面显示"5 万+"——否则每次翻页都要全表扫一遍（2000 用户量级下日志可达千万行）。精确条数请用时间区间/动作筛选缩小范围后查看。
+- 列表的 `total` 是**有界计数**（最多扫 5 万行）：超过时返回 5 万并置 `totalCapped=true`，界面显示 `50000+`——否则每次翻页都要全表扫一遍（2000 用户量级下日志可达千万行）。精确条数请用时间区间/动作筛选缩小范围后查看。
 
 ### 后台进程（daemons）
 - 三个独立进程（scanner/stats/indexer）的在线状态、各子任务上次运行/耗时/成败、手动触发、配置开关。
@@ -117,11 +113,11 @@
 
 ## 权限与审计
 
-- 所有 admin 端点要求 `role=admin`（读的是 DB 当前角色，降权 60s 内生效）。
+- 所有 admin 端点要求 `role=admin`（读的是 DB 当前角色，降权 60s 内生效），且经 `RequireRealUser` 阻断应用密码会话进入管理后台。
 - 管理操作写入 `sc_security_logs`。
 
 ## 已知注意点
 
-- 三处管理接口（ListGroups / ListStorage / GetOrgSyncStatus）把 `err.Error()` 直接放进响应体，未走 `RespondError` 收口（仅 admin 可见，低危）。
-- 统计卡片空白问题见上文；修复方向是"接线或下线"统计键（待定）。
+- 管理接口错误已统一走 `RespondError` 收口（不再直接回传 `err.Error()`）。
+- 统计明细键名已对齐，概览卡片不再因键名错配长期空白。
 - `USER_REGISTRATION` 设置键**热更生效**：注册门禁优先读 `sc_settings` 的该键，config `auth.enable_register` 仅作兜底默认值，设置页切换即时生效（早期版本该键无消费者，已修复）。

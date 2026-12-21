@@ -21,7 +21,7 @@ export interface TicketPayload {
    */
   uidStr?: string
   name: string
-  /** 角色：M2 固定 editor；viewer 为只读协作预留 */
+  /** 角色：editor 可写；viewer 只读（拒绝写入且不占编辑席位） */
   role: 'editor' | 'viewer'
   /** 编辑席位上限（主后端读取 COLLAB_MAX_EDITORS 下发，本服务执行） */
   maxEditors: number

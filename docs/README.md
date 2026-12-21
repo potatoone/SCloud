@@ -21,7 +21,7 @@ SCloud 是自托管私有网盘（Web 工作台 + WebDAV + 分享 + ACL 权限 +
 | 文档 | 内容 |
 |---|---|
 | [README.md](getting-started/README.md) | 环境要求、Windows 一键启动、首次初始化、手动启动、移动端构建 |
-| [configuration.md](getting-started/configuration.md) | 配置优先级、`config.yaml` 全字段、环境变量与特例、启动校验、热更设置 |
+| [configuration.md](getting-started/configuration.md) | 配置优先级、主要 `config.yaml` 配置项（键 / 默认值 / 说明）、环境变量与特例、启动校验、热更设置 |
 | [deployment.md](getting-started/deployment.md) | 构建产物、密钥管理、systemd/Docker/反代、守护进程部署、升级与备份 |
 
 ### architecture/ — 结构与模型
@@ -88,7 +88,7 @@ SCloud 是自托管私有网盘（Web 工作台 + WebDAV + 分享 + ACL 权限 +
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | 开发环境、代码规范摘要、提交与 PR 流程、CI 自检清单 |
 | [SECURITY.md](../SECURITY.md) | 安全政策：漏洞私密上报、响应时效、部署方自查清单 |
 | [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | 贡献者行为准则（Contributor Covenant 2.1） |
-| [.github/workflows/ci.yml](../.github/workflows/ci.yml) | CI 门禁：后端 build/vet/test/race、前端 tsc/vitest/build/lint、office tsc、协作集成测试 |
+| [.github/workflows/ci.yml](../.github/workflows/ci.yml) | CI 门禁：后端 build/vet/test/race、前端 tsc/vitest/build/lint、office tsc、协作集成测试、ui-e2e（Playwright `ui-data-closure.spec.ts`） |
 
 ## 其他长期文档
 

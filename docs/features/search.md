@@ -9,11 +9,11 @@
 | 项 | 说明 |
 |---|---|
 | `q` | 必填 |
-| 过滤 | `type`(image/video/audio/document…)、`ext`、时间区间(`from`/`to`，RFC3339，非法直接 400)、大小区间 |
-| 可见性 | 非 admin 强制 `ownerId=自己` |
+| 过滤 | `type` 仅支持 `file` / `dir`（其它值被静默忽略）；`ext`、时间区间（`from`/`to`，RFC3339，非法直接 400）、大小区间 |
+| 可见性 | 非 admin 范围为「自己拥有的节点 ∪ 被授予读权限的子树 − 被更近 ACL 收窄的子树（shadowed）」 |
 | 排序/分页 | `updated_at DESC`；无相关度排序，`score` 恒为 1.0 |
 
-实现（PgSearcher）：PostgreSQL 用 `to_tsvector('simple', name) @@ to_tsquery`（词项转义 + 前缀 `:*`）；SQLite/其他驱动回退 `name LIKE … ESCAPE '\'`。结果高亮输出 `<em>` 包裹。
+实现（PgSearcher）：PostgreSQL 与 SQLite 均使用 `name ILIKE '%kw%' ESCAPE '\'`（PostgreSQL 侧有 `pg_trgm` 索引迁移 000014 加速），**不再使用** `to_tsvector/to_tsquery`。服务层会计算 `<em>` 高亮与分值，但 REST handler 只返回文件节点字段、**丢弃 highlight 与 score**。
 
 ### 共享可见性算法
 
@@ -45,13 +45,13 @@
 2. ~~**`IndexDoc.GroupIDs` 未填充**~~（2026-09-26 修复）：文档按**就近 ACL** 语义（与 `EffectivePerm` 一致：沿父链最近的"存在任意 ACL 的节点"整体决定可见主体）填充 `groupIds`/`userIds`，属主显示名同步补齐；Meilisearch 的 filterable attributes（`ownerId/groupIds/userIds/type/ext/size/updatedAt`）由索引进程**启动时自动下发**（此前未声明，任何过滤都会被 Meili 直接拒绝）；主进程搜索时携带搜索者的组归属与自身 ID，可见范围 = `ownerId = me OR groupIds ∩ 我的组 ≠ ∅ OR userIds ∋ 我`。
 3. **索引时效性**：ACL 变更（含团队空间成员授权这一直写 `sc_acl_users` 的路径）与目录重命名/移动不写 `updated_at`，常规增量同步看不到——主进程经 `pkg/indexsignal`（Redis 队列）广播脏子树路径，indexer 每轮增量前按路径重拉子树重建文档（文档里的 `userIds/groupIds` 随新授权重算，撤权成员不会再从搜索里看到该空间内容）。信号允许丢失（Redis 清空/宕机），丢失时退化为"等节点下次变更或全量重建"。**硬删除（回收站彻底清理）的文档不单独发信号**：依赖其前置软删事件已被消费；索引进程跨整个回收期（默认 30 天）持续宕机的极端场景需人工 `POST /admin/indexer/reindex` 对账。
 4. ~~**前端搜索页不分页**~~（2026-09-26 修复）：`/search` 页已接入服务端分页（与回收站/我的分享/共享空间共用 `createPagination`）；顶栏搜索弹窗 300ms 防抖、最多显示 50 条。
-5. 统计侧 Redis 键（`stats:users` 等）无写入方——与搜索无关但同属"面板空白"类问题，见 [known-issues](../operations/known-issues.md)。
+5. ~~**统计侧 Redis 键无写入方**~~（已修复）：统计键写入与读取方现已对齐。
 
 ## 前端入口
 
 | 入口 | 行为 |
 |---|---|
 | 顶栏搜索弹窗 | 300ms 防抖实时搜索，最多 50 条 |
-| `/search` 页 | 完整搜索页（筛选参数 UI），服务端分页 |
+| `/search` 页 | 服务端分页；**当前 UI 只有关键字输入，没有 type/ext/from/to/minSize/maxSize 筛选控件**（API 已支持这些参数，`filesApi.search` 能力未被页面使用） |
 
 > 建议：大库部署可直接启用 indexer；缺口 3 的索引时效性以"最终一致 + 全量重建兜底"为设计取舍，对一致性敏感的审计场景仍以目录树接口为准。

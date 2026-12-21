@@ -18,7 +18,7 @@
 | 组件 | 要求 | 说明 |
 |---|---|---|
 | Go | 1.26.5+ | 以 `backend/go.mod` 为准 |
-| Node.js | 22 LTS | 前端与 office 服务 |
+| Node.js | 20+（`frontend/.nvmrc` 为 20；CI 使用 22 LTS） | 前端与 office 服务 |
 | pnpm | 11.22 | 由 `frontend/package.json` 的 `packageManager` 锁定 |
 | JDK + Android SDK | JDK 17 | 仅移动端需要，可用 Android Studio 自带 |
 | Redis | 7 | 会话 / 权限缓存 / WebDAV 锁，**必需** |
@@ -69,11 +69,11 @@ start.bat
 # 后端（任一后端改动）
 cd backend && gofmt -l . && go build ./... && go vet ./... && go test ./... -count=1
 
-# 前端（任一前端改动）
-cd frontend && pnpm exec tsc --noEmit && pnpm test && pnpm lint
+# 前端（任一前端改动；check = type-check 主/Node 配置 + eslint + i18n + 架构门禁 + vitest）
+cd frontend && pnpm run check
 
 # office 协作服务（任一改动）
-cd office && npx tsc --noEmit
+cd office && npm run type-check
 ```
 
 > PowerShell 不支持 `&&`，请分步执行或使用 `;` 分隔。

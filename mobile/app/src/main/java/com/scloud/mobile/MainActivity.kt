@@ -25,7 +25,7 @@ import com.scloud.mobile.ui.theme.SCloudTheme
  * 启动流程（AppRoot）：
  * 1. 恢复服务器地址（DataStore）；
  * 2. 已配置则尝试会话恢复（session-check）；
- * 3. 按结果决定起始路由：login（未配置/未登录）或 home（已登录）。
+ * 3. 按结果决定起始路由：login（未配置/未登录）、lock（已登录且已设置锁屏 PIN）或 home。
  */
 class MainActivity : ComponentActivity() {
 
@@ -51,7 +51,12 @@ private fun AppRoot() {
         container.serverConfig.restore()
         val configured = container.serverConfig.isConfigured()
         val user = if (configured) container.sessionRepository.restore() else null
-        startDestination = if (configured && user != null) "home" else "login"
+        val locked = if (user != null) container.sessionRepository.hasLockPin() else false
+        startDestination = when {
+            !configured || user == null -> "login"
+            locked -> "lock"
+            else -> "home"
+        }
     }
 
     val destination = startDestination

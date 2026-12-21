@@ -26,7 +26,7 @@ mobile/
         └── java/com/scloud/mobile/
             ├── SCloudApp.kt        # Application + 手动 DI 容器
             ├── MainActivity.kt     # Compose 入口 + 启动会话恢复
-            ├── core/               # ServerConfig（服务器地址）/ TokenStore / ApiClient
+            ├── core/               # ServerConfig / TokenStore / ApiClient / DownloadManager / NotificationHelper
             ├── data/
             │   ├── model/          # DTO（与后端契约及前端冻结类型一致）
             │   ├── api/            # Retrofit 接口（Auth/File/Share/Upload）
@@ -35,7 +35,8 @@ mobile/
             └── ui/
                 ├── theme/          # M3 主题（Color/Theme/Type）
                 ├── navigation/     # 双层 NavHost（认证流 + 底部导航）
-                └── screens/        # login / lock / files / recent / shares / mine
+                ├── components/     # ConfirmDialog / FileActionSheet / InputDialog / UploadProgressCard
+                └── screens/        # login / lock / files / recent / shares / mine / trash / search / preview
 ```
 
 ## 页面与导航
@@ -43,16 +44,16 @@ mobile/
 | 路由 | 页面 | 状态 |
 |------|------|------|
 | `login` | 登录（服务器地址 + 账号密码） | ✅ 可用 |
-| `lock` | PIN 解锁（`POST /auth/unlock`） | ✅ 可用 |
+| `lock` | PIN 解锁（`POST /auth/unlock`） | ✅ 可用（冷启动检测到服务端已设 PIN 时进入） |
 | `home` | 主壳：底部 4 页签 | ✅ 可用 |
-| ├ `tab/files` | 文件浏览（`?path=` 每层目录一个返回栈） | ✅ 列表/多选/新建/删除可用 |
+| ├ `tab/files` | 文件浏览（`?path=` 每层目录一个返回栈） | ✅ 浏览/多选/新建/重命名/复制/移动/压缩/解压/收藏/预览/下载/删除可用 |
 | ├ `tab/recent` | 最近访问 | 已实现（待完善） |
-| ├ `tab/shares` | 我的分享 | 已实现（待完善） |
-| └ `tab/mine` | 我的（信息/配额/退出） | ✅ 部分 |
+| ├ `tab/shares` | 我的分享 | 已实现（创建/列表/删除） |
+| └ `tab/mine` | 我的（信息/配额/退出） | ✅ 可用；锁屏 PIN 设置与 WebDAV 应用密码仍为"开发中"占位 |
 
-另有全屏页：`tab/trash`（回收站）、`tab/search`（搜索）、`preview`（预览）——基础实现已存在，完成度以走查为准。
+另有全屏页：`tab/trash`（回收站）、`tab/search`（搜索）、`preview`（预览：图片/音视频/只读文本）——基础实现已存在，完成度以走查为准。
 
-- 文件浏览：单击目录进入（返回键逐级回退），长按进入多选（删除），FAB 新建文件夹
+- 文件浏览：单击目录进入（返回键逐级回退），长按进入多选或文件操作面板（重命名/复制/移动/压缩/解压/收藏/详情/删除/下载），FAB 新建文件夹
 - 服务器地址首次必填：`ServerConfig.normalize` 自动补协议（内网 http / 公网 https）
 
 ## 会话设计（与后端的配合项）
@@ -114,8 +115,9 @@ release 的 `app/src/release/res/xml/network_security_config.xml` 只信任系�
 - [x] 后端 `X-Refresh-Token` 支持落地（原生会话续期强依赖）
 - [x] 登出请求携带 `X-Refresh-Token` 头（后端已支持，用于吊销服务端 session）
 - [x] 分片上传引擎（`data/upload/`：`/upload/*` + SHA-256 秒传/断点续传）
-- [ ] 相册选图（Photo Picker）接入
-- [ ] 文件在线预览完善（Coil 图片 / Media3 视频音频 / 文本编辑）
+- [x] 相册选图（Photo Picker）与任意文件选择器接入
+- [x] 图片/音视频/只读文本预览（Coil / Media3；PDF 与 Office 预览不支持，文本编辑未实现）
 - [ ] 最近/分享/回收站/搜索页打磨（基础实现已存在）
-- [ ] 锁屏 PIN 自动触发（`POST /auth/lock-pin` + 生命周期监听）
+- [x] 锁屏 PIN 冷启动触发（`GET /auth/lock-pin/status` → `lock` 页；App 内设置 PIN 仍为占位）
+- [ ] WebDAV 应用密码/客户端（仅占位）
 - [ ] ViewBinding 免除（已全 Compose）；考虑引入 Hilt 与 KSP

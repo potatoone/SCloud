@@ -73,6 +73,7 @@ POST /auth/refresh
 - 登录 state：16B 随机值存 Redis（5 分钟、一次性消费），**同时种入 HttpOnly `oauth_state` cookie（300s）绑定发起浏览器**；回调需 cookie 与 query state 常量时间比对一致后清除，防登录 CSRF / 会话固定。
 - **绑定第三方身份（两阶段）**：发起阶段返回授权链接（state 值绑定当前 userID，10 分钟）；完成阶段校验 state 属主后先删后用。
 - 首次 OAuth 登录自动建号受 `org_sync.auto_create_user` 控制（默认 false，拒绝未注册用户并返回 `1008`）。
+- **前端接入现状**：`lib/api/oauth.ts` 已封装全部接口，`/oauth/success` 与 `/oauth/error` 结果页已注册；但登录锁屏页尚未渲染第三方登录按钮，个人资料页也尚未提供 OAuth 绑定/解绑 UI。
 
 ## 应用密码（WebDAV）
 
@@ -86,7 +87,7 @@ POST /auth/refresh
 - 解锁：`POST /auth/unlock` 校验 PIN 后签发新 access token（失败按 IP + 用户双维度锁定）。
 - 语义：**系统级单 PIN**（KV 单键，无用户维度）——任一用户设置后，其他用户解锁需使用同一 PIN。多用户场景请评估是否符合预期。
 - 状态查询：`GET /auth/lock-pin/status` 仅返回 `hasPin`；`/settings/public` 不包含该键。
-- 已知注意点：管理端 `GET /admin/system/settings` 会下发 schema 内全部 KV，**包含 PIN 的 bcrypt 哈希**；管理设置页会把 PIN 当普通文本字段渲染回写。PIN 空间小，拿到哈希可离线还原（见 known-issues）。
+- 已知注意点：`LOCKSCREEN_PIN`（PIN 的 bcrypt 哈希）已标记为敏感设置项：`GET /admin/system/settings` 下发时掩码为 `********`，设置页以密码框渲染，保存时保持占位符不会覆盖原哈希；PIN 本身不再可经管理接口读取。
 
 ## 忘记 / 重置密码
 
@@ -103,7 +104,7 @@ POST /auth/reset-password { username, code, newPassword }
   └─ 吊销该用户全部会话 + 清空应用密码校验缓存
 ```
 
-> 注意点：`forgot-password` 当前无发送频率限制（无 per-user/per-IP 计数），存在对绑定邮箱的骚扰与验证码覆盖风险。
+> 注意点：`forgot-password` 已有发送节流：同一账号 60 秒一次 + 同一 IP 每小时 30 次（`auth_password_reset.go`）。前端当前尚未在锁屏/登录页暴露"忘记密码"入口（旧 `pages/login.ts` 未被路由引用）。
 
 ## 关键接口
 
@@ -113,6 +114,7 @@ POST /auth/reset-password { username, code, newPassword }
 | `GET /auth/me`、`GET /auth/session-check` | 当前用户 / 会话有效性（页面刷新恢复） |
 | `POST /auth/unlock`、`POST /auth/lock-pin`、`GET /auth/lock-pin/status` | 锁屏 PIN |
 | `POST /auth/forgot-password`、`POST /auth/reset-password` | 密码找回 |
+| `POST /admin/users/:id/unlock` | 管理员解除账号登录失败锁定（非重置密码） |
 | `GET/PATCH /user/profile`、`POST /user/password` | 个人资料（昵称/邮箱/头像）与自助改密 |
 | `GET/POST/DELETE /auth/app-passwords[...]` | 应用密码（WebDAV） |
 | `GET /auth/oauth/providers`、`GET /auth/oauth/:provider(/callback)`、`POST /auth/oauth/bind`、`DELETE /auth/oauth/bind/:id`、`GET /auth/oauth/identities` | OAuth 登录与绑定 |

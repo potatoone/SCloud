@@ -149,9 +149,14 @@ export function showShareCreateDialog(opts: ShareCreateDialogOptions): void {
       createBtn.setAttribute('disabled', '')
       const result = await shareApi.create(req)
       dialog.close('created')
-      if (result.url) void copyText(result.url)
+      // 粘贴给访客的应是前端分享页 /share/<token>，而不是接口基址
+      // PublicURL + /api/v1/s/<token>（后者只有脚本/客户端会直接调用）。
+      const pageUrl = result.token
+        ? `${window.location.origin}/share/${result.token}`
+        : result.url
+      if (pageUrl) void copyText(pageUrl)
       toast({ message: t('share.linkCopied') })
-      opts.onCreated?.(result.url)
+      opts.onCreated?.(pageUrl)
     } catch {
       toast({ message: t('file.shareFailed'), type: 'error' })
     } finally {

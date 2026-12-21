@@ -15,15 +15,17 @@
 | 名称 | 职责 |
 |---|---|
 | `recycle` | 回收站到期清理：先清版本记录与 `.versions/` 对象（节点删除会级联删版本记录）→ 单事务内「删回收记录 + **物理删除**节点 + 退配额」并判定待删 blob → 提交后按引用计数删 blob；任一步失败保留条目、下一轮重试 |
-| `version` | 版本清理：TTL 过期 + 每节点保留数裁剪；无引用才物理删对象，否则只删记录 |
+| `version` | 版本清理：TTL 过期 + 每节点保留数裁剪；**只删版本记录**，对象残留交 Blob GC（当前仅 local 后端回收 `.versions/` 无引用对象） |
 | `orphan` | 超 24h 未完成的分片上传会话：AbortMultipart + 清 Redis + 退配额（`Del` 计数防双退） |
 | `consistency` | 节点指向的 blob 缺失：**连续 2 轮确认**后才清理（版本/收藏/分享/节点 + 退配额），防存储抖动误删 |
-| `blob_gc` | 扫 `blobs/`、`.versions/`、`.transcoded/`、`.thumbnails/` 回收无引用对象；blob/版本/转码按引用计数与节点存活判定，缩略图按内容 hash（`pkg/thumbkey`）判定孤儿；跳过 `blobs/tmp/` 与 24h 内新写入；**仅遍历 local 驱动后端** |
+| `blob_gc` | 扫 `blobs/`、`.versions/`、`.transcoded/`、`.thumbnails/`、`.quarantine/`（超保留期副本，`SCANNER_QUARANTINE_RETENTION_DAYS` 默认 30 天）回收无引用对象；blob/版本/转码按引用计数与节点存活判定，缩略图按内容 hash（`pkg/thumbkey`）判定孤儿；跳过 `blobs/tmp/` 与 24h 内新写入；**仅遍历 local 驱动后端** |
 | `dedup` | 把非 `blobs/` 前缀的历史文件重算 sha 并搬入 `blobs/<sha[:2]>/<sha>`：目标 blob 已存在时**先改 DB 指向、再按引用计数删旧对象**（引用未清零则保留），移动分支失败回退原路径；支持 dryRun |
 
 并发防重：每个扫描器运行前 `SETNX scloud:scanner:<name>`（TTL = interval + 1min）。热更键（均带 `SCANNER_` 前缀，经 `SettingsReader` 直读 KV）：`SCANNER_INTERVAL`、`SCANNER_RECYCLE_EXPIRE_DAYS`、`SCANNER_VERSION_MAX_PER_NODE`、`SCANNER_VERSION_TTL_HOURS`、`SCANNER_BATCH_SIZE`、`SCANNER_DRY_RUN`、`SCANNER_QUARANTINE_RETENTION_DAYS`。
 
-> 注意区分：主进程侧的 `RECYCLE_EXPIRE_DAYS` 是「入回收站时计算 `expire_at` 的保留天数」，扫描器读的是 `SCANNER_RECYCLE_EXPIRE_DAYS`（用于日志/范围）。改保留期请改前者。
+> 注意区分：主进程侧的 `RECYCLE_EXPIRE_DAYS` 是「入回收站时计算 `expire_at` 的保留天数」，**实际到期清理只按 `expire_at` 判定**；扫描器读的 `SCANNER_RECYCLE_EXPIRE_DAYS` 仅用于日志展示，不决定清理范围。改保留期请改前者。
+>
+> 另：`office/` 协作服务（Node，:8200）是独立可选进程，不属于本页三个受监控 daemon（`start.bat` 会拉起启动），详见 [features/office-suite.md](../features/office-suite.md)。
 
 ## 收集器（stats，5 个）与写入键
 

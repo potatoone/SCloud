@@ -101,6 +101,14 @@ func Migrate(db *gorm.DB, driver string) error {
 		}
 	}
 
+	// SQLite 无法通过 DROP INDEX 删除建表时的表级 UNIQUE 约束(见 000008),
+	// 迁移完成后按需重建 sc_nodes 以对齐 PostgreSQL 的软删除/去重语义。
+	if driver == "sqlite" {
+		if err := relaxLegacySQLiteNodeConstraints(db); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 

@@ -39,8 +39,8 @@ Stack: Go 1.26 (Gin / GORM / asynq) + vanilla TypeScript (Vite / Lit / Material 
 | Sharing | Public links (password, expiry, max downloads), share inventory and revocation | [share.md](docs/features/share.md) |
 | WebDAV | Dedicated mount point usable from OS file managers and third-party clients | [webdav.md](docs/features/webdav.md) |
 | Preview & download | Image / audio / video / PDF / text / code preview, read-only `.docx` preview, streaming folder zip, download tokens | [download-preview.md](docs/features/download-preview.md) |
-| Office | In-house `.swd` / `.sxl` / `.spt` online editing with multi-user collaboration; `.docx` / `.xlsx` can be converted to in-house formats for editing, while native `.pptx` preview and conversion are not implemented | [office-suite.md](docs/features/office-suite.md) |
-| Search | Filename and content search with type / time filters | [search.md](docs/features/search.md) |
+| Office | In-house `.swd` / `.sxl` / `.spt` online editing with multi-user collaboration; `.docx` / `.xlsx` / `.pptx` can all be converted to in-house formats for editing, with reverse export back to native files; `.docx` has browser read-only preview, while native `.xlsx` / `.pptx` preview is not implemented | [office-suite.md](docs/features/office-suite.md) |
+| Search | Filename search (API supports type / time / size / extension filters; the `/search` page currently only exposes keyword input); optional Meilisearch index | [search.md](docs/features/search.md) |
 | Auth | Username/password, JWT sessions, registration switch, first-admin bootstrap | [auth.md](docs/features/auth.md) |
 | Admin | Users / groups / team spaces / storage / appearance / identity providers / org sync / mail / background jobs / settings | [admin.md](docs/features/admin.md) |
 | Clients | Responsive web workspace + native Android (Compose) | [mobile.md](docs/architecture/mobile.md) |
@@ -121,4 +121,4 @@ Issues, discussions and PRs are welcome — please read [CONTRIBUTING.md](CONTRI
 
 ## License
 
-[MIT License](LICENSE). The in-house Office formats (swd/sxl/spt) support online editing and multi-user collaboration; native OOXML is limited to read-only `.docx` preview, with `.docx` / `.xlsx` convertible to in-house formats for editing (`.pptx` is not supported yet). Enable HTTPS in production, and never commit or share secrets (`local-dev/secrets/backend.env`, `SCLOUD_STORAGE_MASTER_KEY`).
+[MIT License](LICENSE). The in-house Office formats (swd/sxl/spt) support online editing and multi-user collaboration; native OOXML supports read-only `.docx` preview, and `.docx` / `.xlsx` / `.pptx` can all be converted to in-house formats for editing with reverse export back to native files (native `.xlsx` / `.pptx` preview is not implemented). Enable HTTPS in production, and never commit or share secrets (`local-dev/secrets/backend.env`, `SCLOUD_STORAGE_MASTER_KEY`).

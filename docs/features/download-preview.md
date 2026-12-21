@@ -37,6 +37,7 @@
 
 - 票据格式 `<exp>.<userID>.<hmacHex>`；HMAC-SHA256（密钥=JWT secret）覆盖 `userID + exp + path`，TTL 2 小时；`hmac.Equal` 常量时间比较。**签发（`GET /files/media-ticket`）前先校验 `PermRead`**，无权直接 403（消费端 `/preview` 仍二次校验）。
 - `/preview` 单独注册并挂 `MediaAuth` 中间件：优先 `Authorization` 头（无效即 401，不降级）；无头时校验 `?ticket=` 且必须与 `?path=` 匹配；**票据通过后仍校验账号状态**（防禁用账号用残留票据读文件）。
+- 票据吊销：单票据黑名单 `ticket:black:<sha256>` 与全用户吊销 `ticket:revoke:all:<uid>`（TTL 对齐票据有效期），登出/改密/禁用后残留票据随之失效。
 - 票据进入响应 URL（`?ticket=`），但主进程访问日志只记录 `URL.Path` 不含 query，不会入日志。
 
 ## 预览分类
@@ -56,8 +57,10 @@
 - 端点：`GET /thumbnail?path=&size=`；`size<=0` 用 `preview.thumb_size`（默认 256）。
 - 响应头：`Cache-Control: private, max-age=86400`（内容与访问权限绑定，不进共享缓存/CDN）；缓存命中 `X-Thumbnail-Cache: HIT`；生成中 `X-Thumbnail-Status: GENERATING`。
 - 缓存位置：默认存储后端 `.thumbnails/<sha256>_<size>.png`（无 sha 时用 hash(storage_path)/hash(nodeID)）。
-- 生成策略：图片**同步**生成（读入上限 50MB、8000×8000 像素预检、EXIF 方向校正、区域平均降采样、PNG）；音频**同步**提取 ID3v2 APIC / FLAC 封面（无封面缓存 1×1 占位）；视频/PDF **异步**（asynq 任务，先返回占位，进程内去重；复制到临时目录上限 2 GiB，超限跳过）。
-- 异步任务与同步路径写同一缓存键；图片即使命中缓存也会重算覆盖（自愈历史脏缓存）；不支持 MIME 用 `asynq.SkipRetry` 不重试。
+- 生成策略：图片**同步**生成（读入上限 50MB、8000×8000 像素预检、EXIF 方向校正、区域平均降采样、PNG）；音频**同步**提取 ID3v2 APIC / FLAC 封面（无封面缓存 1×1 占位）；视频/PDF 在**上传完成时**投递 asynq 缩略图任务异步生成（先返回占位）。
+  - 预览请求触发的视频/PDF 异步生成走的是**进程内 goroutine**（`thumbnail_service.go`），不是 asynq 任务。
+  - asynq 视频/PDF 缩略图当前实际把 JPEG 字节写入 `.png` 后缀键并声明 `image/png`（实现细节与"统一 PNG"不完全一致）。
+- 失效/自愈：asynq 图片任务即使命中缓存也会重算覆盖（自愈历史脏缓存），不支持 MIME 用 `asynq.SkipRetry` 不重试；按需预览路径命中缓存直接返回。
 - 失效：删除节点内容时按 `.thumbnails/<sha>_` 前缀清理（best-effort）。
 
 > 已知注意点：`?size=` 参数已由服务层钳制到 `[32, 1024]`；`.thumbnails/` 的回收由 Blob GC 按内容 hash 判定孤儿（与 blob 相同的 mtime 宽限期），但仍**仅覆盖 local 后端**（`blobs/`、`.versions/` 同此限制）——见 [known-issues](../operations/known-issues.md)。
@@ -67,10 +70,10 @@
 | 项 | 说明 |
 |---|---|
 | 读 | `GET /files/content`（需 `Read`；受 `preview.max_text_size` 限制） |
-| 写 | `PUT /files/content`（需 `Write`） |
-| 乐观锁 | `baseUpdatedAt` / `If-Match`；冲突返回 409（`3005 FileConflict` + 当前 `updatedAt`） |
+| 写 | `PUT /files/content`（需 `Write`，且必须携带 `baseUpdatedAt`/`If-Match`）；`PUT /files/binary` 仅允许 `.swd/.sxl/.spt`、上限 64MB（同样强制乐观锁） |
+| 乐观锁 | `baseUpdatedAt` / `If-Match`；缺失返回 400（4006），冲突返回 409（`3005 FileConflict` + 当前 `updatedAt`） |
 | 版本 | 满足版本控制条件时（[files.md](files.md#版本控制文本编辑历史)）先存旧内容为新版本 |
-| 配额 | 按新旧内容差值调整 `used_bytes`；失败回滚节点内容 |
+| 配额 | 按新旧内容差值调整 `used_bytes`，差额记在**编辑者**名下（非文件属主）；失败回滚节点内容 |
 
 ## 视频转码（可选）
 
@@ -89,4 +92,4 @@
   4. 邮件通知(notification.email_enabled 开启时)
 ```
 
-> 已知注意点：隔离只软删节点，**不写 `sc_recycle`、不退配额**——用户在回收站看不到该文件，配额持续占用；注释声称"落入回收站可恢复"与实现不符。见 [known-issues](../operations/known-issues.md)。
+> 注意点：隔离在同一事务内软删节点 + **返还配额** + 写安全日志 `virus_quarantine`（不写 `sc_recycle`）——用户在回收站看不到该文件，但配额已释放；隔离副本保留在 `.quarantine/`。

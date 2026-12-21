@@ -10,9 +10,9 @@
 -- （Empty 静默跳过、Restore 返回无操作权限）。
 --
 -- sc_nodes.owner_id 是文件属主的权威来源（节点行在软删期间仍在），据此回填。
-UPDATE sc_recycle r
+UPDATE sc_recycle AS r
    SET owner_id = n.owner_id
-  FROM sc_nodes n
+  FROM sc_nodes AS n
  WHERE n.id = r.node_id
    AND (r.owner_id IS NULL OR r.owner_id = 0)
    AND n.owner_id IS NOT NULL

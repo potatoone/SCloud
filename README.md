@@ -39,8 +39,8 @@
 | 分享 | 外链分享（访问密码、有效期、最大下载次数）、分享清单与撤销 | [share.md](docs/features/share.md) |
 | WebDAV | 独立挂载点，可直接被系统资源管理器或第三方客户端挂载 | [webdav.md](docs/features/webdav.md) |
 | 预览与下载 | 图片 / 音视频 / PDF / 文本 / 代码预览，`.docx` 只读预览，目录流式打包下载，下载令牌 | [download-preview.md](docs/features/download-preview.md) |
-| Office | 自研 `.swd` / `.sxl` / `.spt` 在线编辑与多人协作；`.docx` / `.xlsx` 可转换为自研格式后编辑，原生 `.pptx` 预览与转换尚未实现 | [office-suite.md](docs/features/office-suite.md) |
-| 搜索 | 文件名与内容检索，按类型 / 时间过滤 | [search.md](docs/features/search.md) |
+| Office | 自研 `.swd` / `.sxl` / `.spt` 在线编辑与多人协作；原生 `.docx` / `.xlsx` / `.pptx` 均可转换为自研格式后编辑，并支持自研格式反向导出为原生文件；`.docx` 支持浏览器只读预览，`.xlsx` / `.pptx` 原生预览尚未实现 | [office-suite.md](docs/features/office-suite.md) |
+| 搜索 | 文件名检索（API 支持类型 / 时间 / 大小 / 扩展名过滤，当前 `/search` 页面仅提供关键字输入）；可选 Meilisearch 索引 | [search.md](docs/features/search.md) |
 | 认证 | 账号密码、JWT 会话、注册开关、首次管理员初始化 | [auth.md](docs/features/auth.md) |
 | 管理后台 | 用户 / 用户组 / 团队空间 / 存储 / 外观 / 认证提供商 / 组织同步 / 邮件 / 后台进程 / 系统设置 | [admin.md](docs/features/admin.md) |
 | 客户端 | 响应式 Web 工作台 + 原生 Android（Compose） | [mobile.md](docs/architecture/mobile.md) |
@@ -121,4 +121,4 @@ cd office   && npm run type-check
 
 ## 许可
 
-[MIT License](LICENSE)。自研 Office 格式（swd/sxl/spt）支持在线编辑与多人协作；原生 OOXML 仅 `.docx` 只读预览，`.docx` / `.xlsx` 可转换为自研格式后编辑（`.pptx` 暂不支持）；生产部署请启用 HTTPS，密钥（`local-dev/secrets/backend.env`、`SCLOUD_STORAGE_MASTER_KEY`）不要提交或外发。
+[MIT License](LICENSE)。自研 Office 格式（swd/sxl/spt）支持在线编辑与多人协作；原生 OOXML 中 `.docx` 支持只读预览，`.docx` / `.xlsx` / `.pptx` 均可转换为自研格式后编辑并支持反向导出（`.xlsx` / `.pptx` 原生预览未实现）；生产部署请启用 HTTPS，密钥（`local-dev/secrets/backend.env`、`SCLOUD_STORAGE_MASTER_KEY`）不要提交或外发。

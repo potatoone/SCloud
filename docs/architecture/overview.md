@@ -63,8 +63,8 @@ SecurityHeaders → Recover → Logger → CORS(Origin 白名单) → RateLimit(
 cmd/ (装配 + 适配器)
  ├─ http/{router,middleware,handler,request,response}
  ├─ service/            ← 领域逻辑（认证/文件/权限/分享/上传/下载/预览/任务编排）
- ├─ repository/         ← 唯一 SQL 出口（接口 + GORM 实现）
- ├─ storage/            ← 存储抽象（manager + local/s3/webdav_proxy 驱动）
+ ├─ repository/         ← 主要数据访问层（少数 service/scanner/cmd 仍直连 *gorm.DB）
+ ├─ storage/            ← 存储抽象（manager + local/s3/webdav 驱动，WebDAV 中转包名 webdav_proxy）
  ├─ tasks/              ← asynq 封装（client/server/scheduler + tasks/tasks 任务实现）
  ├─ scanner|stats|indexer  ← 独立进程管理器与各自 HTTP API
  ├─ webdav/             ← WebDAV 协议适配（复用 service/repository/storage）
@@ -74,7 +74,7 @@ cmd/ (装配 + 适配器)
 主要依赖方向：`handler → service → repository → models`；`service → storage.接口`；`webdav → service/repository/storage`。**如实说明**：存在若干受控的反向依赖，读代码时不要惊讶——
 
 - `service` 直接使用 `http/response` 的 `ApiError`（错误码是跨层契约）
-- `http/handler` 在少数读路径直连 `repository`（如 `file_handler.go` 的 Recent）
+- `service` / `scanner` 与 `cmd/scloud/main.go` 的内联适配器在部分读路径/事务中直接使用 `*gorm.DB`（并非全部经 `repository`）
 - `service` 依赖 `tasks/tasks` 的任务负载类型（`org_sync_service.go`）
 
 这些由 `cmd/scloud/main.go` 的**适配器桥接层**约束在编译期可见（`main.go` 内 `*Adapter` 一族）：service/storage/webdav 定义消费者侧接口，cmd 内联实现（`permCheckerAdapter`、`fileNodeServiceAdapter`、`thumbnailDispatcherAdapter`、`cleanup*RepoAdapter` 等），避免为 DI 改动范围外文件。
@@ -83,10 +83,10 @@ cmd/ (装配 + 适配器)
 
 1. **元数据与内容分离**：节点树/权限在数据库，内容在存储后端（`blobs/<sha[:2]>/<sha>`），PROPFIND/列表不遍历真实存储。
 2. **内容寻址去重**：同一内容只存一份 blob，多节点共享 `storage_path`；删除由引用计数（存活节点 + 软删节点 + 版本 + 回收站）保护（[data-model](data-model.md#数据一致性机制)）。
-3. **WebDAV 与 REST 共享领域服务**：权限统一走 `PermissionService`，配额/上传管线行为对齐。
+3. **WebDAV 与 REST 共享领域服务**：权限统一走 `PermissionService`，配额/回收站/缩略图/病毒扫描对齐；差异为 WebDAV 不校验 `MAX_UPLOAD_SIZE`、不投递转码、覆盖写不保留版本（见 [features/webdav.md](../features/webdav.md)）。
 4. **无状态主进程 + 外部会话**：会话在 Redis（refresh）+ DB（审计），多实例可共享 PG + Redis；主进程不持久化本地状态（除存储目录）。
 5. **存储驱动可插拔**：`Storage` 接口（Get/RangeGet/Put/PutPart/CompleteMultipart/AbortMultipart/Delete/Stat/List/Copy/Move），按挂载点最长前缀路由。
-6. **可选组件按项默认**：独立进程（scanner/indexer 默认关，stats 默认开）/病毒扫描/视频转码默认关闭，索引服务默认关；**版本控制默认开启**（白名单限定文本/代码/自研 office 格式），未启用时不影响主链路。
+6. **可选组件按项默认**：独立进程（scanner/indexer 默认关，stats 默认开；仓库内 `backend/config.yaml` 已将 scanner/indexer 显式设为 true，按该配置启动即开启）/病毒扫描/视频转码默认关闭，索引服务默认关；**版本控制默认开启**（白名单限定文本/代码/自研 office 格式），未启用时不影响主链路。
 
 ## 主要数据流
 
@@ -96,5 +96,5 @@ cmd/ (装配 + 适配器)
 | 下载 | `GET /files/download` → 权限检查 → 存储流式输出（Range）或目录 zip 流式打包（逐节点权限） |
 | 播放/预览 | `GET /files/media-ticket` 换票据 → `<audio>/<video>/<img>` 直接请求 `/preview?ticket=&path=`（Range 由浏览器发起） |
 | 分享访问 | `GET /s/:token`（信息）→ `POST /s/:token/verify`（密码，换 httpOnly session cookie）→ `GET /s/:token/list|download`（子树校验 + 原子占用下载名额） |
-| 异步任务 | service → `tasks.Client`（asynq/Redis）→ 主进程内 worker：缩略图/转码/病毒扫描/通知/清理 |
-| 周期维护 | asynq scheduler（清理任务）与 scloud-scanner（回收站/版本/孤儿/一致性/GC/去重）；两者均以 Redis 锁避免并发重复执行 |
+| 异步任务 | service → `tasks.Client`（asynq/Redis）→ 主进程内 worker：缩略图/转码/病毒扫描/清理/组织同步（邮件通知内嵌于病毒扫描任务） |
+| 周期维护 | asynq scheduler 的清理任务（无 Redis 互斥锁）与 scloud-scanner（回收站/版本/孤儿/一致性/GC/去重；扫描器内部才用 Redis 锁防并发）；手动触发清理经 `MaintenanceService` 加锁 |

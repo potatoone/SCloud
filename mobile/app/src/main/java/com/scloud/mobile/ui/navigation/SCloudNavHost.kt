@@ -106,14 +106,20 @@ fun SCloudNavHost(startDestination: String) {
         }
 
         composable(Routes.HOME) {
-            HomeScaffold()
+            HomeScaffold(
+                onLoggedOut = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(Routes.HOME) { inclusive = true }
+                    }
+                },
+            )
         }
     }
 }
 
 /** 主界面壳：底部导航栏（仅 tab 页显示）+ 内层 NavHost */
 @Composable
-private fun HomeScaffold() {
+private fun HomeScaffold(onLoggedOut: () -> Unit) {
     val tabNavController = rememberNavController()
     val backStackEntry by tabNavController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -161,7 +167,7 @@ private fun HomeScaffold() {
             }
 
             composable("tab/shares") { SharesScreen() }
-            composable("tab/mine") { MineScreen() }
+            composable("tab/mine") { MineScreen(onLoggedOut = onLoggedOut) }
 
             // 回收站（全屏，无底栏）
             composable("tab/trash") { TrashScreen() }

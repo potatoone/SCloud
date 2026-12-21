@@ -59,8 +59,8 @@
 | WebDAV 401 | 应用密码是否被撤销/输错；是否连续失败锁定 | 用应用密码而非登录密码；撤销后重建 |
 | `/admin/*` 显示"认证失败(HTTP 401)" | 主进程与 daemon 的 `SCLOUD_DAEMON_TOKEN` 不一致 | 两侧改为相同值 |
 | 统计卡片恒"暂无数据" | stats 进程未启动，或该收集器本轮尚未成功（看 `scloud:stats:status`） | 先确认 `stats.enabled` 与进程日志 |
-| 邮件收不到 | `notification.email_enabled`；SMTP 密码变量 `SCLOUD_NOTIFICATION_SMTP_PASSWORD` 或 `SCLOUD_SMTP_PASSWORD`（两者都绑定）；465 端口需 `smtp_ssl` | 见 [known-issues](known-issues.md)（smtp_ssl 仅测试邮件路径生效） |
-| 搜索无结果/越权怀疑 | 是否启用 indexer（当前装配下主搜索恒走 DB 搜索） | 见 [search.md](../features/search.md#装配现状与已知缺口重要) |
+| 邮件收不到 | `notification.email_enabled`；SMTP 密码变量 `SCLOUD_NOTIFICATION_SMTP_PASSWORD` 或 `SCLOUD_SMTP_PASSWORD`（两者都绑定）；465 端口需 `smtp_ssl` | 测试邮件与病毒扫描通知均已统一走 `pkg/mailer`，`smtp_ssl` 两条路径都生效（K14 已修复） |
+| 搜索无结果/越权怀疑 | 是否启用 indexer（`indexer.enabled` + `listen_addr` 已配置时主搜索代理到 indexer `/search`，连续失败熔断 60s 后回退 DB `ILIKE` 搜索） | 见 [search.md](../features/search.md#装配现状与已知缺口重要) |
 | 磁盘持续增长 | S3/WebDAV 后端的派生对象（local 后端的 `.thumbnails/`、`.quarantine/`、`.transcoded/`、`.versions/` 已由 `blob_gc` 回收） | 手工清理前先核对引用（Blob GC 仅扫 local 后端） |
 
 ## 数据完整性巡检

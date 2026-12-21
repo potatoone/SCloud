@@ -38,7 +38,7 @@
 | `redis.addr` | `127.0.0.1:6379` | Redis 为**硬依赖**（会话/限流/锁/任务），不可用时主进程拒绝启动 |
 | `redis.password` | 空 | 生产必须设置（见部署文档）；也可用 `SCLOUD_REDIS_PASSWORD` |
 | `redis.db` | `0` | 库号 |
-| `redis.dir` | `../local-dev/runtime/redis/data` | **当前无代码消费者**：Windows 一键启动的 Redis 目录由 `start.bat` 传给 `redis-server --dir` 决定（现为 `./local-dev/runtime/redis/data`），改这个键不产生效果。整个中间件运行栈（PG / Redis / Meilisearch 的二进制与数据）都在 `local-dev/runtime/` 下 |
+| `redis.dir` | `./db/redis`（代码默认值） | **当前无代码消费者**：Windows 一键启动的 Redis 目录由 `start.bat` 传给 `redis-server --dir` 决定（现为 `./local-dev/runtime/redis/data`，仓库 `config.yaml` 里写的也是这个值），改这个键不产生效果。整个中间件运行栈（PG / Redis / Meilisearch 的二进制与数据）都在 `local-dev/runtime/` 下 |
 
 ### auth
 
@@ -126,13 +126,15 @@ storage:
 | 变量 | 要求 | 说明 |
 |---|---|---|
 | `SCLOUD_AUTH_JWT_SECRET` | **必填，≥32 字节** | JWT 签名密钥；配置文件中同名项被忽略（`config.Load` 强制覆盖） |
-| `SCLOUD_STORAGE_MASTER_KEY` | **必填** | 存储凭证 AES-GCM 主密钥；**变更会导致已加密凭证无法解密** |
+| `SCLOUD_STORAGE_MASTER_KEY` | **必填**（代码仅校验非空，建议 ≥32 字节） | 存储凭证 AES-GCM 主密钥；**变更会导致已加密凭证无法解密** |
 | `SCLOUD_OFFICE_SECRET` | 可选；**配置时须 ≥32 字节** | office 协作票据 HMAC 密钥（与 office 服务共享）；未配置表示协作功能关闭 |
 | `SCLOUD_NODE_ID` | 默认 `1`，范围 `[0,1023]` | 多实例部署时每个实例必须唯一（Snowflake 节点号） |
 | `SCLOUD_TRUSTED_PROXIES` | 逗号分隔 IP/CIDR | `trust_proxy=true` 时生效；不设则仅信 `127.0.0.1` |
 | `SCLOUD_ALLOWED_ORIGINS` | 逗号分隔的 Origin 列表 | CORS 白名单，**优先级高于 `http.allowed_origins`**。代码默认 `http.allowed_origins` 为**空列表**，为空时 CORS 只回填 `public_url` 这一条；仓库示例 `config.yaml` 里那串本地端口不是默认值。反代/跨域部署必须显式设置，否则浏览器端跨域请求被拒 |
 | `SCLOUD_DAEMON_TOKEN` | 可选（建议设置） | 主进程代理与守护进程之间的共享 token（两侧必须一致）；未配置时 daemon 仅放行本机来源 |
 | `SCLOUD_DAEMON_HOST` | 可选 | 守护进程监听主机覆盖（默认回环，跨机部署时指定） |
+| `SCLOUD_CSP_FRAME_ANCESTORS` | 可选（默认 `'self'`） | 覆盖后端 CSP 响应头中的 `frame-ancestors` 指令（如 `'self' https://portal.example.com`）；详见部署清单 |
+| `SCLOUD_OFFICE_BASE_URL` | 可选 | 对应 `office.base_url`（office 协作服务地址；未配置时协作端点返回 503，由 `start.bat` 注入） |
 
 ### 显式绑定的特例（自动映射不适用）
 

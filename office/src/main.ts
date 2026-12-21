@@ -7,7 +7,8 @@
  * 安全模型：
  * - 票据由主后端签发（登录态 + 写权限），本服务本地 HMAC 验证 + 房间绑定
  * - 编辑席满 → 拒连（4003），前端回退单机模式
- * - 本服务与主后端无 HTTP 交互（文档内容由客户端直接回写主后端）
+ * - 与主后端的 HTTP 交互仅用于快照持久化（GET/PUT /internal/office/snapshot）
+ *   与权限撤销轮询（GET /internal/office/revocations）；文档内容仍由客户端保存回主后端
  */
 import http from 'node:http'
 import { WebSocketServer, type WebSocket } from 'ws'

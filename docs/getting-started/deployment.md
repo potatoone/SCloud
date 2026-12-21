@@ -137,9 +137,9 @@ http:
 
 环境变量 `SCLOUD_TRUSTED_PROXIES` 填反代来源（如 `172.17.0.0/16` 或具体 IP）。**不设置时只信 `127.0.0.1`**——跨机反代下会导致所有请求被视为同一 IP（限流合并、失败锁定互相影响）。
 
-**CORS 白名单**：反代/跨域部署（前端与 API 不同源，或 Capacitor 打包的安卓端）必须显式设置 `SCLOUD_ALLOWED_ORIGINS`（逗号分隔的 Origin 列表，如 `https://cloud.example.com,https://localhost`）。该环境变量**优先于** `http.allowed_origins`；两者都不含实际来源时，浏览器端请求会被 CORS 拒绝。默认列表只含本地 Vite dev 端口，不要依赖它上生产。
+**CORS 白名单**：反代/跨域部署（前端与 API 不同源，或 Capacitor 打包的安卓端）必须显式设置 `SCLOUD_ALLOWED_ORIGINS`（逗号分隔的 Origin 列表，如 `https://cloud.example.com,https://localhost`）。该环境变量**优先于** `http.allowed_origins`；代码默认 `http.allowed_origins` 为**空列表**（为空时 CORS 只回填 `public_url` 这一条；仓库示例 `config.yaml` 里的本地 Vite 端口不是默认值），两者都不含实际来源时浏览器端请求会被 CORS 拒绝，不要依赖它上生产。
 
-**office 协作服务**（自研文档实时协作，`office/` 目录，Node + tsx）需单独部署并与主进程共享 `SCLOUD_OFFICE_SECRET`（≥32B）：主进程 `office.base_url` 指向它（如 `http://127.0.0.1:8200`），未配置时协作会话端点返回 503、其余功能不受影响。反代需为 `/collab` 的 WebSocket 升级放行（`proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`）。注意：**管理后台的"存储后端"CRUD 写的是 `sc_storage_backends` 表，而运行时后端清单来自 `config.yaml` 的 `storage` 段**——新增后端需改配置并重启主进程（见 known-issues）。
+**office 协作服务**（自研文档实时协作，`office/` 目录，Node + tsx）需单独部署并与主进程共享 `SCLOUD_OFFICE_SECRET`（≥32B）：主进程 `office.base_url` 指向它（如 `http://127.0.0.1:8200`），未配置时协作会话端点返回 503、其余功能不受影响。反代需为 `/collab` 的 WebSocket 升级放行（`proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`）。注意：**管理后台的"存储后端"CRUD 写的是 `sc_storage_backends` 表，而运行时后端清单来自 `config.yaml` 的 `storage` 段**——新增运行时后端需改配置并重启主进程（**待确认**：管理端新增/修改的 `sc_storage_backends` 记录当前是否会被主流程读取；按现有代码扫描，主流程只读 `config.yaml`）。
 
 ## 6. 守护进程（可选）
 

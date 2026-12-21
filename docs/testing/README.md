@@ -33,12 +33,13 @@ npx vitest run --config vitest.collab.config.ts tests/collab/codec.test.ts   # �
 
 E2E 需要后端（:8080）与前端 dev server 同时可用；`admin/admin` 账号仅 Mock 模式成立。
 
-## 后端现状（42 个 `_test.go`）
+## 后端现状（45 个 `_test.go`）
 
 | 包 | 文件 | 覆盖点 |
 |---|---|---|
 | config | `config_test.go` | 默认值、加载优先级（env > 文件）、JWT 密钥强制环境变量注入、Validate、仓库 config.yaml 与 defaults 漂移（CFG-015） |
 | database | `migrate_000022_test.go` | 迁移 000022 的前向/回退 |
+| database | `sqlite_legacy_constraints_test.go` | SQLite 完整迁移后：软删同名重建、同 sha 共享、存活唯一索引约束 |
 | monitor | `daemon_monitor_test.go` | 探测结果分类（在线/401/无法连接/未配置）、LastSeen 保留 |
 | repository | `repository_test.go` | User/Node/Share/Session CRUD、软删与恢复 |
 | repository | `list_filter_test.go` | 列表过滤参数（排序/类型/时间/关键词）解析与边界 |
@@ -74,9 +75,9 @@ E2E 需要后端（:8080）与前端 dev server 同时可用；`admin/admin` 账
 
 ## 前端现状（27 个单测文件 + 10 个协作测试文件 + 6 例 Playwright + 2 个 API E2E spec）
 
-- **单元测试**（vitest + jsdom，`tests/unit/*.test.ts`，26 个文件）：API `client`（解包/401 刷新去重/超时）、上传引擎 `chunked`/`hasher`/`retry`、`path`/`mime`/`router`/`store`/`utils`/`setting-i18n`/`i18n-gate`、安全消毒 `safe-url`（外链与文档超链接协议白名单）/`css-safe`、office 管线 `docx-import`（含超链接协议白名单不变式）/`office-container`/`office-save`/`office-menu`、编辑器 `doc-format`/`doc-strip`/`doc-find-anchor`/`sheet-format`/`sheet-formula`/`sheet-model`、桌面 `context-menu`/`desktop-icon-look`、`download-manager`。配置在 `vitest.config.ts`。
-- **协作测试**（`tests/collab/*.test.ts`，9 个文件，协议级多用户，需后端 :8080 + office :8200）：见 [collab.md](collab.md)。
-- **E2E**（Playwright）：`tests/e2e/smoke.spec.ts`（2 例：首页加载 / 登录页表单可用）、`tests/e2e/seed-multitab.spec.ts`（多标签页播种仲裁），以及 API 级 E2E `tests/e2e/api/*`（见 [tests/e2e/api/README.md](../../frontend/tests/e2e/api/README.md)）。
+- **单元测试**（vitest + jsdom，`tests/unit/*.test.ts`，27 个文件）：API `client`（解包/401 刷新去重/超时）、上传引擎 `chunked`/`chunked-blob-fallback`/`hasher`/`retry`、`path`/`mime`/`router`/`store`/`utils`/`setting-i18n`/`i18n-gate`、安全消毒 `safe-url`（外链与文档超链接协议白名单）/`css-safe`、office 管线 `docx-import`（含超链接协议白名单不变式）/`office-container`/`office-save`/`office-menu`、编辑器 `doc-format`/`doc-strip`/`doc-find-anchor`/`sheet-format`/`sheet-formula`/`sheet-model`、桌面 `context-menu`/`desktop-icon-look`、`download-manager`。配置在 `vitest.config.ts`。
+- **协作测试**（`tests/collab/*.test.ts`，10 个文件，协议级多用户，需后端 :8080 + office :8200）：见 [collab.md](collab.md)。
+- **E2E**（Playwright，3 个 spec 共 6 例）：`tests/e2e/smoke.spec.ts`（2 例：首页加载 / 登录页表单可用）、`tests/e2e/seed-multitab.spec.ts`（1 例：多标签页播种仲裁）、`tests/e2e/ui-data-closure.spec.ts`（3 例：登录→UI 上传→列表一致 / 未登录守卫+管理后台+令牌刷新 / 分享备注必填校验；CI `ui-e2e` job 运行此文件），以及 API 级 E2E `tests/e2e/api/*`（2 个 spec，Node 运行器，见 [tests/e2e/api/README.md](../../frontend/tests/e2e/api/README.md)）。注意：`pnpm test:e2e` 是 API 运行器，`pnpm test:e2e:ui` 才是 Playwright。
 - `pnpm lint` 已就位（eslint，`--max-warnings 0`，当前 0 error / 0 warning）；`pnpm check` = type-check + lint + i18n 门禁 + 架构门禁 + 全量单测。
 
 ## 用例设计清单（`backend/`、`frontend/`、`e2e.md`）

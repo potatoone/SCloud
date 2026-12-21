@@ -27,6 +27,8 @@
 | CFG-016 | `TestValidate_RejectsEmptyStorage` | 空 storage 在启动期被拒（K17） | Storage=nil / 空切片 | 报错，不再等到首个上传才炸 |
 | CFG-017 | `TestValidate_RejectsStorageEntryWithoutIDOrDriver` | storage 项缺 id/driver 被拒 | 缺字段的 BackendConfig | 报错；合法项不误报 |
 | CFG-018 | `TestValidate_RejectsNonPositiveSessionTTL` | session_ttl 非正被拒 | SessionTTL=0 / 负值 | 报错 |
+| CFG-019 | `TestDefault_Scanner` | 扫描器默认值 | Default() | scanner 相关默认值正确 |
+| CFG-020 | `TestLoad_QuarantineRetentionDays` | 隔离期保留天数配置键映射 | `scanner.quarantine_retention_days` | 结构体字段正确加载 |
 
 > 写 Validate 相关断言时请先调用 `validBase(t)`：Validate 是短路的，前置必填项
 > （≥32 字节 JWTSecret、SCLOUD_STORAGE_MASTER_KEY、合法的 DB.Driver）不满足时会先

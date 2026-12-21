@@ -283,6 +283,8 @@ func (s *UploadService) Init(ctx context.Context, userID int64, p UploadInitPara
 				_ = s.userRepo.IncrementUsedBytes(ctx, userID, -actualSize) // 释放预扣的配额
 				return nil, err
 			}
+			// 秒传也要走完整后置处理：否则带毒/需缩略图/需转码的内容会长期缺扫描与派生文件。
+			s.enqueuePostUploadTasks(ctx, node, *hit.StoragePath)
 			return &UploadInitResult{Instant: true, Node: node}, nil
 		}
 	}

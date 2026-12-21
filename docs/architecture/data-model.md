@@ -24,14 +24,14 @@
 |---|---|---|
 | `sc_nodes` | `parent_id`/`name`/`path`/`is_dir`/`storage_id`/`storage_path`/`sha256`/`owner_id`/`size_bytes`/`mime`/`ext`/`has_thumb`/`updated_at`/`deleted_at`；索引 parent/owner/path/sha/deleted_at + `idx_nodes_owner_updated_file`(部分索引，`WHERE is_dir=false`) + `idx_nodes_path_pattern`(前缀索引) | 文件与目录（虚拟路径树）；`path` 为全局唯一虚拟路径（如 `/home/alice/a.txt`），存活行唯一由 `uniq_nodes_path_alive` 保证 |
 | `sc_node_versions` | `node_id` FK CASCADE；`storage_path`；`sha256`；`size_bytes`；`mime`/`ext`；`created_by`；`created_at`；`idx(node_id,created_at DESC)` | 文本编辑历史版本；**无软删**，清理=删记录（blob 交 Blob GC） |
-| `sc_storage_backends` | `id` PK；`driver`；`config` JSONB（敏感字段加密）；`mount_path`；`is_default` | 存储后端注册表（**仅管理端 CRUD 使用**，主流程的后端清单来自 `config.yaml`）；挂载点由 ID 推导（`personal→/home`、`shared→/shared`、`recycle→/trash`） |
+| `sc_storage_backends` | `id` PK；`name`；`driver`；`config` JSONB（敏感字段加密）；`mount_path`；`is_default`；`created_at`/`updated_at` | 存储后端注册表（**仅管理端 CRUD 使用**，主流程的后端清单来自 `config.yaml`）；挂载点由 ID 推导（`personal→/home`、`shared→/shared`、`recycle→/trash`） |
 | `sc_favorites` | PK(`user_id`,`node_id`)；`idx_favorites_node` | 收藏 |
-| `sc_recycle` | `node_id`/`path`/`deleted_by`/`deleted_at`/`owner_id`/`expire_at` + 快照列（name/is_dir/size/sha256/storage_path/storage_id/mime/ext/parent_id）；索引 `idx_recycle_deleted_by_time`(deleted_by,deleted_at DESC,id DESC)、`idx_recycle_owner_time`、`expire_at`、`node_id` | 回收站记录（**快照**，节点被物理删除后仍可显示/清理）；`expire_at` 按设置 `RECYCLE_EXPIRE_DAYS`（默认 30 天）计算 |
+| `sc_recycle` | `node_id`/`path`/`deleted_by`/`deleted_at`/`owner_id`/`expire_at` + 快照列（name/is_dir/**size_bytes**/sha256/storage_path/storage_id/mime/ext/parent_id）；索引 `idx_recycle_deleted_by_time`(deleted_by,deleted_at DESC,id DESC)、`idx_recycle_owner_time`、`expire_at`、`node_id` | 回收站记录（**快照**）；删除进回收站时节点只是软删，彻底删除（Purge）在同一事务内删节点与回收记录；快照用于节点缺失时的兜底重建。`expire_at` 按设置 `RECYCLE_EXPIRE_DAYS`（默认 30 天）计算 |
 
 `sc_nodes` 唯一约束经历了三次演进，理解去重与鉴权行为时必读：
 
 1. `000001_init`：`UNIQUE(parent_id,name)` + `UNIQUE(sha256,storage_id)`
-2. `000008_node_soft_delete`：改为**部分唯一**（`WHERE deleted_at IS NULL`）：`uniq_nodes_parent_name_alive`、`uniq_nodes_sha_storage_alive`（软删后允许重建同名/同内容）
+2. `000008_node_soft_delete`：改为**部分唯一**（`WHERE deleted_at IS NULL`）：`uniq_nodes_parent_name_alive`、`uniq_nodes_sha_storage_alive`（软删后允许重建同名/同内容）；000010 删除 sha 部分唯一索引（去重由内容寻址 blob 承担）。SQLite 无法 DROP 建表时的表级 UNIQUE 自动索引，迁移器在 SQLite 下会自动重建 `sc_nodes` 移除旧约束并重建索引（与 PostgreSQL 语义对齐）。
 3. `000010_fix_node_unique_index`：**删除 `uniq_nodes_sha_storage_alive`**——sha 去重改由"内容寻址的 storage_path（`blobs/<sha[:2]>/<sha>`）"承担；不再限制同一 blob 只能有一个节点
 4. `000015_node_path_unique`：新增 `uniq_nodes_path_alive`（`UNIQUE(path) WHERE deleted_at IS NULL`）——把"Path 全局唯一"这一不变量下沉到 DB。系统大量以 `FindByPath` 的结果做 OwnerID/ACL 判定，同 path 出现多行存活节点会让鉴权命中错误属主
 

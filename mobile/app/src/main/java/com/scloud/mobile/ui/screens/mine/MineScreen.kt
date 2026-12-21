@@ -40,7 +40,7 @@ import kotlin.math.pow
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MineScreen() {
+fun MineScreen(onLoggedOut: () -> Unit = {}) {
     val container = (LocalContext.current.applicationContext as SCloudApp).container
     val user by container.sessionRepository.user.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -122,8 +122,11 @@ fun MineScreen() {
             Spacer(Modifier.height(16.dp))
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 TextButton(onClick = {
-                    // 退出登录：清服务端会话与本地凭证（导航由会话状态驱动，后续接入）
-                    scope.launch { container.sessionRepository.logout() }
+                    // 退出登录：清服务端会话与本地凭证，成功后回到登录页
+                    scope.launch {
+                        container.sessionRepository.logout()
+                        onLoggedOut()
+                    }
                 }) {
                     Text("退出登录", color = MaterialTheme.colorScheme.error)
                 }

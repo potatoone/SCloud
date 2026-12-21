@@ -58,6 +58,9 @@ interface AuthApi {
     @POST("api/v1/auth/lock-pin")
     suspend fun setLockPin(@Body body: LockPinReq): ApiResult<Unit>
 
+    @GET("api/v1/auth/lock-pin/status")
+    suspend fun lockPinStatus(): ApiResult<LockPinStatusData>
+
     @Serializable
     data class LoginReq(val username: String, val password: String)
 
@@ -66,6 +69,9 @@ interface AuthApi {
 
     @Serializable
     data class LockPinReq(val pin: String, val oldPin: String? = null)
+
+    @Serializable
+    data class LockPinStatusData(val hasPin: Boolean = false)
 }
 
 // ============================================================

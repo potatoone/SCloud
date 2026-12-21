@@ -55,12 +55,12 @@
 ## Windows 开发环境注意
 
 - PowerShell **不支持 `&&`**：用 `;` 分隔或分步执行。
-- `start.bat` 已 `chcp 65001` 切 UTF-8；新建/编辑文件注意 **BOM 编码问题**（Go/TS 源码保持无 BOM UTF-8）。
+- `start.bat` **未设置 `chcp 65001`**（脚本开头仅 `@echo off/setlocal`）；新建/编辑文件请保持 UTF-8 无 BOM（Go/TS 源码），避免中文在 GBK 控制台显示异常。
 
 ## 文档维护
 
 - 结构与索引见 [docs/README.md](../README.md)；改接口/配置/行为时同步对应 feature 文档与 [api/README](../api/README.md)。
-- 已知缺口记录在 [operations/known-issues.md](../operations/known-issues.md)，修复后移除并记入 TODO。
+- 已知缺口记录在 [operations/known-issues.md](../operations/known-issues.md)，修复后从此处移除并记入 [CHANGELOG.md](../CHANGELOG.md)。
 
 ## 前端样式规范
 

@@ -11,7 +11,7 @@
 | UI | `@material/web` 2.5（M3 Web Components）+ Lit 3.3；图标 remixicon；字体本地 `@fontsource/roboto` |
 | 路由 | 自研 History API 路由（`core/router.ts`，支持 `/files/*path`、守卫、清理栈） |
 | 状态 | 自研 Observable Store（`createStore`/`createPersistedStore`，1s 节流落盘） |
-| 上传 | 自研分片引擎（`lib/upload/*`：5MB 分片、SHA-256、重试、OPFS 边下边写；下载分片为 2MB） |
+| 上传 | 自研分片引擎（`lib/upload/*`：固定 5MB 分片、SHA-256、并发 3、重试 3 次；下载分片为 2MB，OPFS 边下边写仅用于下载） |
 | i18n | 自研（zh-CN / en-US，动态 import 语言包） |
 | 测试 | Vitest（jsdom）+ Playwright（E2E） |
 
@@ -58,7 +58,7 @@ pnpm run check      # 只跑门禁，不构建
 ### 新增文案的三步
 
 1. 在 `src/i18n/locales/zh-CN.json` 与 `en-US.json` **同时**加 key（缺一侧 `check:i18n` 直接失败）；
-2. 源码用 `t('命名空间.键名')`，不要拼中文（`scloud/no-hardcoded-ui-text` 会拦）；
+2. 源码用 `t('命名空间.键名')`，不要拼中文（`scloud/no-hardcoded-ui-text` 会拦；规则对部分历史文件覆盖不全，改动相关文件时应顺手清理）；
 3. 动态拼接的 key（如 `t(\`office.kind.${kind}\`)`）由脚本按静态前缀自动比对语言包；确实无法静态证明的，登记到 `scripts/i18n-dynamic-allowlist.json` 并写明理由。
 
 ## 环境变量（`frontend/.env*`，`VITE_` 前缀）
@@ -71,6 +71,8 @@ pnpm run check      # 只跑门禁，不构建
 | `VITE_MOCK` | 启用接口 Mock | — |
 | `VITE_DEFAULT_LOCALE` | 默认语言 | `zh-CN` |
 | `VITE_APP_NAME` | 应用名称 | `SCloud` |
+| `VITE_PUBLIC_URL` | 对外公开访问地址（如分享页链接/构建期 CSP connect-src 拼装） | — |
+| `VITE_OFFICE_URL` | Office 协作服务连接地址（构建期 CSP/WS 源拼装） | — |
 
 ## 目录结构
 
@@ -78,7 +80,7 @@ pnpm run check      # 只跑门禁，不构建
 frontend/
 ├── index.html              # HTML 入口（含 CSP meta）
 ├── vite.config.ts          # Vite 配置（alias / proxy / manualChunks）
-├── public/                 # 静态资源（内置壁纸 img/1.png、2.png）
+├── public/                 # 静态资源（仅 editor-test.docx；壁纸为代码内纯色方案）
 ├── scripts/                # 门禁脚本（check-i18n.mjs / check-arch.mjs + i18n 豁免登记表）
 ├── tests/                  # vitest 单测（unit/）与 Playwright（e2e/）
 └── src/
@@ -86,8 +88,8 @@ frontend/
     ├── core/               # router / store / lifecycle / auto-lock / 领域 API 组装
     ├── lib/                # api/*（HTTP client）、upload/*、utils、env、mock-mode
     ├── stores/             # 全局状态（auth/app/file/tree/ui/upload/music/i18n/…）
-    ├── pages/              # 页面工厂（desktop / files / admin/×15 / share-view / editor / …）
-    ├── components/         # md.ts / ui.ts / app-shell / window-manager / file / topbar / widgets
+    ├── pages/              # 页面工厂（desktop / files / admin/×18 文件（16 子页+common+widgets）/ share-view / editor / …）
+    ├── components/         # md.ts / ui.ts / app-shell / window-manager / file / topbar / widgets / office / upload / share / music / download
     ├── types/              # 冻结契约（permission / api / share / oauth）
     ├── i18n/ styles/ mock/ # 国际化 / 样式 / Mock
 ```
@@ -96,7 +98,7 @@ frontend/
 
 - **无框架**：页面是返回 `HTMLElement` 的工厂函数，DOM API 构建；用户数据一律 `textContent`（防 XSS）。
 - **冻结契约**：`src/types/*` 与后端 DTO/权限位一一对应（修改需双侧同步，见 docs/api/README.md）。
-- **令牌驱动主题**：`--md-sys-color-*` CSS 变量 + `.dark` 深色模式；壁纸支持内置图与后端代理的 Bing 每日壁纸。
+- **令牌驱动主题**：`--md-sys-color-*` CSS 变量 + `.dark` 深色模式；壁纸支持内置纯色与后端代理的 Bing 每日壁纸（后端不可用时回退纯色，不直连第三方）。
 - **安全**：access token 仅内存；401 刷新去重；CSP meta（`default-src 'self'`）。
 
 ## 文档

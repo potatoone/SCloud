@@ -28,20 +28,23 @@ SCLOUD_OFFICE_BACKEND=http://localhost:8080 SCLOUD_OFFICE_SECRET=<密钥> npx ts
 | `SCLOUD_OFFICE_TICKET_MAX_USES` | 5 | 同一票据 `jti` 有效期内可用次数（1 = 严格一次性；留余量是为覆盖"重连早于续票"的竞态） |
 | `SCLOUD_OFFICE_MAX_UPGRADES_PER_MIN` | 120 | 每来源 IP 每分钟握手上限（超限 429） |
 | `SCLOUD_OFFICE_TRUST_PROXY` | 0 | 置 1 才采用 `X-Forwarded-For` 最右一跳作为限流来源（反向代理后部署时启用；直连时信任 XFF 会让限流可绕过） |
+| `SCLOUD_OFFICE_REVOKE_POLL_MS` | 5000 | 权限撤销轮询间隔（轮询主后端 `/internal/office/revocations`，命中后 4403 断连） |
 
 ## 结构
 
 | 文件 | 职责 |
 |---|---|
 | `src/main.ts` | HTTP + WS 入口：`GET /health`、`WS /collab/<path>?ticket=…`（upgrade 分发） |
-| `src/room.ts` | 协作房间：Y.Doc（正文 + 图片资产）、sync/awareness 中继、席位与生命周期；**不解析文档格式**（swd ↔ Y.Doc 与持久化都在客户端），因此不引用任何前端代码 |
+| `src/room.ts` | 协作房间：Y.Doc（正文 + 图片资产）、sync/awareness 中继、席位仲裁与生命周期；**不解析文档格式**（swd ↔ Y.Doc 与持久化都在客户端），因此不引用任何前端代码 |
 | `src/snapshot.ts` | 房间快照持久化：销毁时写 `encodeStateAsUpdate` 压缩快照到主后端、重建时拉取回填（未配置后端时退化为纯内存） |
-| `src/ticket.ts` | 协作票据本地验证（HMAC-SHA256、房间绑定、过期） |
-| `src/config.ts` | 环境变量（密钥必填、监听端口、可选主后端地址） |
+| `src/revoke.ts` | 权限撤销：定时拉取撤销标记，命中后以 close code 4403 关闭对应用户连接并拒绝重连 |
+| `src/ticket.ts` | 协作票据本地验证（HMAC-SHA256、房间绑定、过期、jti 重放计数） |
+| `src/config.ts` | 环境变量（密钥必填、监听端口、可选主后端地址、撤销轮询间隔） |
 
 > 历史：早期版本有 `src/backend.ts`（回调主后端拉取 / 回写容器）。保存改由**客户端直写主后端**
-> 后本服务与主后端不再有“内容读写”交互；现存的 HTTP 交互仅剩**房间快照的存取**
-> （`/internal/office/snapshot`，X-Office-Secret 鉴权）。
+> 后本服务与主后端不再有"内容读写"交互；现存的 HTTP 交互为**房间快照的存取**
+> （`/internal/office/snapshot`，X-Office-Secret 鉴权）与**权限撤销轮询**
+> （`/internal/office/revocations`）。
 
 ## 集成关系
 
@@ -50,6 +53,7 @@ SCLOUD_OFFICE_BACKEND=http://localhost:8080 SCLOUD_OFFICE_SECRET=<密钥> npx ts
 前端 ──WS /collab/<path>?ticket──> 本服务（纯 Y.Doc 中继）
 前端 ──PUT /files/binary──> 主后端（保存，客户端直写）
 本服务 ──PUT/GET /internal/office/snapshot──> 主后端（房间销毁写快照 / 重建回填，可选）
+本服务 ──GET /internal/office/revocations──> 主后端（每 5s 轮询权限撤销标记）
 ```
 
 设计、安全模型与已知注意点：[docs/features/office-suite.md](../docs/features/office-suite.md)。

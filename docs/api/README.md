@@ -8,7 +8,7 @@
 |---|---|
 | Base URL | `/api/v1`（前端经同源代理；跨域需 `http.allowed_origins` 白名单） |
 | 内容类型 | `application/json`（上传分片为 multipart） |
-| 鉴权 | `Authorization: Bearer <accessToken>`；refresh 走 httpOnly cookie 或 `X-Refresh-Token` 头（见 [auth.md](../features/auth.md)） |
+| 鉴权 | 业务 API 只认 `Authorization: Bearer <accessToken>`；httpOnly cookie 仅承载 refresh token（用于 `/auth/refresh`、`/auth/logout`），前端另有 `X-Refresh-Token` 头供原生客户端使用（见 [auth.md](../features/auth.md)） |
 | 管理端点 | `/api/v1/admin/*`，要求 `role=admin`；另需 `RequireRealUser()`——**应用密码会话一律 403**（管理面不向挂载/同步用的长期凭证开放） |
 | 限流 | 两层令牌桶：每 IP `http.rate_rps`（默认 200，突发 400）做粗粒度兜底，每用户 `http.user_rate_rps`（默认 100，突发 200）挂在 authed/admin 组做公平性边界；超限 HTTP 429 |
 | 健康检查 | `GET /health`（公开；含 `daemons` 字段）。关键 daemon（scanner / indexer / stats）**已启用却离线**时返回 **HTTP 503** + `status="degraded"` + `unhealthy[]`；未启用的 daemon 不计入 |
@@ -104,14 +104,14 @@
 | 版本历史 | `GET /files/versions?nodeId=`、`POST /files/versions/restore`（`{versionId}`） | [features/files](../features/files.md) |
 | 上传 | `POST /upload/init|chunk|complete|abort`、`GET /upload/status` | [features/upload](../features/upload.md) |
 | 下载与预览 | `GET /files/media-ticket`、`GET /preview?path=&ticket=`、`GET /thumbnail`、`GET/PUT /files/content`、`PUT /files/binary` | [features/download-preview](../features/download-preview.md) |
-| Office 协作 | `POST /files/collab-session`、`GET|PUT /internal/office/snapshot`（内部端点，`X-Office-Secret` 鉴权，不挂用户认证） | [features/office-suite](../features/office-suite.md) |
+| Office 协作 | `POST /files/collab-session`、`GET|PUT /internal/office/snapshot`、`GET /internal/office/revocations`（内部端点，`X-Office-Secret` 鉴权，不挂用户认证；revocations 由 office 每 5s 轮询撤销标记） | [features/office-suite](../features/office-suite.md) |
 | 分享（管理） | `GET/POST/PATCH/DELETE /shares[...]` | [features/share](../features/share.md) |
 | 权限（ACL） | `GET /files/acl`、`PUT/DELETE /files/acl/user\|group`、`GET /files/granted`、`GET /principals`（挂 authed 组，非 admin） | [features/permissions](../features/permissions.md) |
 | 分享（公开） | `GET /s/:token`、`POST /s/:token/verify`、`GET /s/:token/list`、`GET /s/:token/download` | [features/share](../features/share.md) |
 | 搜索 | `GET /search?q=&type=&...` | [features/search](../features/search.md) |
 | 收藏/回收站 | `GET/POST/DELETE /favorites[...]`、`GET /trash`、`POST /trash/restore|empty`、`DELETE /trash/:id` | [features/files](../features/files.md) |
 | 用户域 | `GET/PATCH /user/profile`、`POST /user/password`、锁屏 PIN、`/auth/app-passwords[...]`、`/user/apps[...]`、OAuth 身份绑定 | [features/auth](../features/auth.md) |
-| 管理端 | `/admin/users|groups|team-spaces*（含成员）|storage|stats*|system/settings（含 /schema）|system/refresh|system/cleanup|security-logs|shares|recycle*|auth-providers*|notification/*|org-sync/*|scanner/*|stats-daemon/*|indexer/*|runtime` | [features/admin](../features/admin.md) |
+| 管理端 | `/admin/users|groups|team-spaces*（含成员）|storage|stats*|system/settings（含 /schema）|system/refresh|system/cleanup|security-logs|shares|recycle*|auth-providers*|notification/*|org-sync/*|scanner/*|stats-daemon/*|indexer/*|runtime`；成员视角 `GET /me/team-spaces`（authed 非管理员） | [features/admin](../features/admin.md) |
 | 公开 | `GET /settings/public`、`GET /bing/wallpapers`、`GET /health` | — |
 | WebDAV | `GET /webdav/info`（客户端接入参数）、`/dav/<username>/...`（Basic=应用密码 / Bearer） | [features/webdav](../features/webdav.md) |
 

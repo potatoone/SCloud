@@ -47,33 +47,38 @@
 | 文本编辑 | 按新旧大小差值调整 |
 | **删除（进回收站）** | **不变**（保留占用） |
 | 彻底删除 / 回收站到期清理 | 按快照大小返还 |
-| 病毒隔离（软删） | 现状：**不返还**（见 [known-issues](../operations/known-issues.md)） |
+| 病毒隔离（软删） | **返还**配额：同一事务内软删节点 + 退配额 + 写 `virus_quarantine` 安全日志（不写 `sc_recycle`） |
 
 ## 回收站
 
 - 列表：`GET /trash`（`deleted_by` ∪ `owner_id`，即"我删的"与"别人删了我的"都能看到）；恢复：`POST /trash/restore`；彻底删除：`DELETE /trash/:id`；清空：`POST /trash/empty`。
+  - 前端 `/trash` 页面目前只提供「还原 / 全部还原 / 清空」；单条彻底删除 `DELETE /trash/:id` 已有后端接口但页面未提供入口。
 - **恢复**：**仅 owner 或 admin**（删除者不再有处置权——否则撤权后"删除者"仍可把内容写回他人目录，使撤权无法止损）；原路径被占用时自动改名为 `<name>_restored`；父目录链缺失会逐级重建；目录按前缀恢复整棵子树；完成后删除回收记录。
 - **彻底删除（Purge）**：**仅 owner 或 admin**——删除者（共享空间里被 ACL 授予 `Delete` 的人）可以把文件删进自己的回收站并还原，但不能替属主决定永久销毁（那会同时从属主账上扣配额）。流程：单事务内「删回收记录 → 物理删节点 → 按快照退配额」→ 事务提交后才删 blob（引用计数归零才删，计数失败保守跳过）。`POST /trash/empty` 跳过非本人属主的条目并返回实际清理数。
 - **到期清理**：由 scloud-scanner 的 recycle 扫描器执行，语义与 Purge 一致；节点用 `HardDelete`（物理删除），失败条目保留到下一轮重试。
-- **保留期由两个键分工**：入回收站时按设置 `RECYCLE_EXPIRE_DAYS`（默认 30）计算记录的 `expire_at`；扫描器则按 `SCANNER_RECYCLE_EXPIRE_DAYS`（默认 30）决定本轮清理范围并打印日志。**日常调整保留期改前者**（`SCANNER_*` 前缀是扫描器进程侧配置，两个键此前曾在文档里被混写）。
+- **保留期只看入回收站时写入的 `expire_at`**：入回收站时按设置 `RECYCLE_EXPIRE_DAYS`（默认 30）计算 `expire_at`；扫描器以 `expire_at <= now` 判定到期，**不读取** `SCANNER_RECYCLE_EXPIRE_DAYS` 决定清理范围（该键仅用于日志展示）。日常调整保留期改 `RECYCLE_EXPIRE_DAYS`。
 
 ## 版本控制（文本编辑历史）
 
 | 项 | 说明 |
 |---|---|
-| 开关 | `versioning.enabled`（默认 false） |
+| 开关 | `versioning.enabled`（代码默认 **true**；设置 KV `VERSIONING_ENABLED` 的 schema 默认 false，首建库会种子写入 true；实际读取优先级为 KV → config） |
 | 触发 | 文本编辑保存时：先存旧内容为新版本，再写新内容 |
-| 白名单 | `versioning.whitelist_ext`（默认 `md/txt/py/js/ts/go/json/yaml/xml/sql/sh/conf`） |
+| 白名单 | `versioning.whitelist_ext`（共 16 项：`md/txt/py/js/ts/go/json/yaml/xml/sql/sh/conf` + `swd/sxl/spt`） |
 | 存储 | `.versions/<nodeID>/<sha256>`（写入节点所属存储后端） |
 | 保留 | 每节点最多 `max_per_node`（默认 5）；过期 TTL 由扫描器的 `scanner.version_ttl_hours` 决定（0=不限），不在主进程配置 |
-| 清理 | scloud-scanner 的 version 扫描器：TTL 过期 + 超出保留数裁剪；对象无引用才物理删除，否则只删记录（`.versions/` 残留交 Blob GC） |
+| 清理 | scloud-scanner 的 version 扫描器：TTL 过期 + 超出保留数裁剪；**只删版本记录**，对象删除交给 Blob GC（Blob GC 当前仅在 local 驱动下实现） |
+
+> 版本回滚接口：`GET /files/versions`、`POST /files/versions/restore`；回滚鉴权要求 `PermUpload`，回滚改大小/SHA 后**不调整**用户配额。
 
 ## 保留文件 `.SCloud-Config`
 
-任何深度路径段命中 `.SCloud-Config` 的删除/重命名/移动一律拒绝（403），用于保护桌面/目录配置对象。重命名与移动还会额外拒绝系统容器目录。
+任何深度路径段命中 `.SCloud-Config` 的删除/重命名/移动一律拒绝（403），用于保护桌面/目录配置对象。重命名与移动还会额外拒绝系统容器目录、个人主目录根 `/home/<user>` 与团队空间根目录。
 
 ## 已知注意点
 
 - `Recent` 与收藏列表的语义是"本人可见文件"，不涉及共享空间聚合。
+- 文本编辑与二进制编辑（`PUT /files/content`、`PUT /files/binary`）产生的配额差额记在**编辑者**名下（而非文件属主）。
+- Zip 打包生成的对象路径为 `<nano>/<name>.zip`（不是内容寻址 blobs）；打包下载会过滤 `.` 开头的隐藏项。
 - 目录级"逐节点权限"已覆盖复制/移动/压缩/打包下载，以及**分享创建与分享下载**（创建要求 `Share + Download`，下载以分享者身份逐节点校验）。
 - 大目录 zip 打包上限 10000 条目（超出报错），见 [download-preview.md](download-preview.md)。
